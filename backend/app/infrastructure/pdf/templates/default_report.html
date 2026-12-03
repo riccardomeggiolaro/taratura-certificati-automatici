@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Certificato di taratura {{ report.number }}</title>
+<style>
+  @page {
+    size: A4; margin: 22mm 15mm 20mm 15mm;
+    @top-left { content: "{{ lab.name }}"; font-size: 8pt; color: #555; }
+    @top-right { content: "Certificato {{ report.number }} rev. {{ report.revision }}"; font-size: 8pt; color: #555; }
+    @bottom-center { content: "Pagina " counter(page) " di " counter(pages); font-size: 8pt; color: #555; }
+  }
+  body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 9pt; color: #111; }
+  h1 { font-size: 15pt; margin: 0 0 2mm; }
+  h2 { font-size: 10.5pt; border-bottom: 1px solid #1f4e79; color: #1f4e79; margin: 5mm 0 2mm; padding-bottom: 1mm; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 2mm; }
+  th, td { border: 0.5pt solid #999; padding: 1.2mm 1.5mm; text-align: right; }
+  th { background: #e8eef5; text-align: center; font-weight: 600; }
+  td.l, th.l { text-align: left; }
+  table.kv td { border: none; text-align: left; padding: 0.6mm 1mm; }
+  table.kv td.k { color: #444; width: 38%; }
+  .header { display: flex; justify-content: space-between; border-bottom: 2px solid #1f4e79; padding-bottom: 3mm; }
+  .badge { display: inline-block; padding: 1mm 3mm; border-radius: 2mm; font-weight: bold; }
+  .ok { background: #d9f2e3; color: #11603a; } .ko { background: #fbe0e0; color: #9b1c1c; } .na { background: #eee; }
+  .small { font-size: 7.5pt; color: #444; }
+  .signatures { display: flex; justify-content: space-between; margin-top: 10mm; }
+  .signatures div { width: 45%; border-top: 0.5pt solid #333; padding-top: 1mm; text-align: center; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>CERTIFICATO DI TARATURA</h1>
+    <div><strong>N° {{ report.number }}</strong>{% if report.revision %} — Revisione {{ report.revision }}{% endif %}</div>
+    <div class="small">Data di emissione: {{ report.issued_at | date }}</div>
+  </div>
+  <div style="text-align:right">
+    <strong>{{ lab.name }}</strong><br>{{ lab.address }}<br>{{ lab.accreditation }}
+  </div>
+</div>
+
+{% if report.revision and report.revision_reason %}
+<p class="small"><strong>Il presente certificato sostituisce la revisione precedente.</strong> Motivo: {{ report.revision_reason }}</p>
+{% endif %}
+
+<h2>1. Cliente e strumento</h2>
+<table class="kv">
+  <tr><td class="k">Cliente</td><td>{{ customer.business_name }} {% if customer.vat_number %}(P.IVA {{ customer.vat_number }}){% endif %}</td></tr>
+  <tr><td class="k">Sede</td><td>{{ site.name if site else "—" }} {{ site.address if site and site.address else "" }} {{ site.city if site and site.city else "" }}</td></tr>
+  <tr><td class="k">Strumento</td><td>{{ inst.manufacturer }} {{ inst.model or "" }} — tipo {{ instrument_type }}</td></tr>
+  <tr><td class="k">Matricola</td><td>{{ inst.serial_number }}</td></tr>
+  <tr><td class="k">Portata max / min</td><td>{{ inst.max_capacity }} {{ inst.unit }} / {{ inst.min_capacity or "—" }} {{ inst.unit }}</td></tr>
+  <tr><td class="k">Divisione d / e</td><td>{{ inst.division_d }} {{ inst.unit }} / {{ inst.verification_e or inst.division_d }} {{ inst.unit }}</td></tr>
+  <tr><td class="k">Classe di precisione</td><td>{{ inst.accuracy_class or "—" }}</td></tr>
+  <tr><td class="k">Ubicazione</td><td>{{ inst.location or "—" }}</td></tr>
+</table>
+
+<h2>2. Esecuzione</h2>
+<table class="kv">
+  <tr><td class="k">Data di taratura</td><td>{{ cal.calibration_date | date }}</td></tr>
+  <tr><td class="k">Luogo</td><td>{{ "Presso il cliente" if cal.place == "on_site" else "Laboratorio" }}</td></tr>
+  <tr><td class="k">Condizioni ambientali</td><td>T {{ cal.temperature_start or "—" }} → {{ cal.temperature_end or "—" }} °C; UR {{ cal.humidity or "—" }} %; p {{ cal.pressure_hpa or "—" }} hPa</td></tr>
+  <tr><td class="k">Metodo</td><td>{{ profile.method }} (profilo {{ profile.code }}, motore v{{ cal.engine_version }})</td></tr>
+  <tr><td class="k">Regolazione eseguita</td><td>{{ "Sì" if cal.adjustment_performed else "No" }}</td></tr>
+  <tr><td class="k">Operatore</td><td>{{ technician }}</td></tr>
+</table>
+
+<h2>3. Riferibilità metrologica — masse campione</h2>
+<table>
+  <tr><th class="l">Codice</th><th>Nominale</th><th>Classe</th><th class="l">Certificato</th><th class="l">Emesso da</th><th>Scadenza</th></tr>
+  {% for m in results.masses_used %}
+  <tr><td class="l">{{ m.code }}</td><td>{{ m.nominal }} {{ m.unit }}</td><td style="text-align:center">{{ m.class }}</td>
+      <td class="l">{{ m.certificate }}</td><td class="l">{{ m.issuer }}</td><td>{{ m.expiry_date | date }}</td></tr>
+  {% endfor %}
+</table>
+
+<h2>4. Ripetibilità</h2>
+{% for r in results.repeatability %}
+<table>
+  <tr><th>Carico ({{ inst.unit }})</th><th>n</th><th>Media</th><th>Scarto tipo s</th><th>Escursione</th><th>EMT</th><th>Esito</th></tr>
+  <tr><td>{{ r.load | num(dec) }}</td><td>{{ r.n }}</td><td>{{ r.mean | num(dec) }}</td><td>{{ r.std_dev | num(dec) }}</td>
+      <td>{{ r.range | num(dec) }}</td><td>{{ r.mpe | num(dec) }}</td><td style="text-align:center">{{ r.passed | verdict }}</td></tr>
+</table>
+{% else %}<p class="small">Prova non eseguita.</p>{% endfor %}
+
+<h2>5. Eccentricità</h2>
+{% if results.eccentricity %}{% set e = results.eccentricity %}
+<table>
+  <tr><th>Carico ({{ inst.unit }})</th>{% for pos in e.deviations %}<th>Pos. {{ pos }}</th>{% endfor %}<th>|ΔI|max</th><th>EMT</th><th>Esito</th></tr>
+  <tr><td>{{ e.load | num(dec) }}</td>{% for pos, v in e.deviations.items() %}<td>{{ v | num(dec) }}</td>{% endfor %}
+      <td>{{ e.max_abs_deviation | num(dec) }}</td><td>{{ e.mpe | num(dec) }}</td><td style="text-align:center">{{ e.passed | verdict }}</td></tr>
+</table>
+{% else %}<p class="small">Prova non eseguita.</p>{% endif %}
+
+<h2>6. Errori di indicazione e incertezza di misura</h2>
+<table>
+  <tr><th>Riferimento ({{ inst.unit }})</th><th>Indicazione</th><th>Errore E</th><th>u(E)</th><th>k</th><th>U(E)</th><th>EMT</th><th>Esito</th></tr>
+  {% for p in results.points %}
+  <tr><td>{{ p.reference_value | num(dec) }}</td><td>{{ p.indication | num(dec) }}</td><td>{{ p.error | num(dec) }}</td>
+      <td>{{ p.u_combined | num(dec) }}</td><td>{{ p.k | num(2) }}</td><td><strong>{{ p.expanded_uncertainty | num(dec) }}</strong></td>
+      <td>{{ p.mpe | num(dec) }}</td><td style="text-align:center">{{ p.passed | verdict }}</td></tr>
+  {% endfor %}
+</table>
+{% if results.linearity_max_deviation is not none %}
+<p class="small">Non linearità (scostamento massimo dalla retta ai minimi quadrati): {{ results.linearity_max_deviation | num(dec) }} {{ inst.unit }}</p>
+{% endif %}
+{% if results.uncertainty_function %}
+<p class="small">Incertezza sull'intero campo (cg-18 §7.4.3): U(W) = k · √({{ results.uncertainty_function.alpha | sci }} + {{ results.uncertainty_function.beta | sci }} · W²)</p>
+{% endif %}
+
+<p class="small">L'incertezza estesa U è ottenuta moltiplicando l'incertezza tipo composta u per il fattore di copertura k
+corrispondente a un livello di fiducia di circa il 95 % (JCGM 100:2008; EURAMET cg-18).
+I risultati si riferiscono esclusivamente allo strumento in taratura nelle condizioni descritte.</p>
+
+<h2>7. Dichiarazione di conformità</h2>
+<p>
+  Regola decisionale: <strong>{{ decision_rule_text }}</strong>.<br>
+  Esito complessivo: <span class="badge {{ 'ok' if cal.overall_passed else ('na' if cal.overall_passed is none else 'ko') }}">{{ cal.overall_passed | verdict }}</span>
+</p>
+
+{% if results.warnings %}<p class="small">Note: {{ results.warnings | join("; ") }}</p>{% endif %}
+{% if cal.notes %}<p class="small">Osservazioni: {{ cal.notes }}</p>{% endif %}
+
+<div class="signatures">
+  <div>Riesaminato da<br><strong>{{ cal.reviewed_by or "" }}</strong> — {{ cal.reviewed_at | date }}</div>
+  <div>Approvato da<br><strong>{{ cal.approved_by or "" }}</strong> — {{ cal.approved_at | date }}</div>
+</div>
+<p class="small" style="margin-top:8mm">Il presente certificato non può essere riprodotto parzialmente senza autorizzazione scritta del laboratorio.
+{% if signed %}Documento firmato digitalmente (PAdES).{% endif %}</p>
+</body>
+</html>

@@ -1,0 +1,22 @@
+[project]
+name = "metrocal-backend"
+version = "1.0.0"
+description = "Gestione tarature strumenti di pesatura (EURAMET cg-18 / ISO 17025)"
+requires-python = ">=3.13"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S101", "B008", "S608", "UP046", "B039", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]
+"app/application/schemas/identity.py" = ["S105"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
