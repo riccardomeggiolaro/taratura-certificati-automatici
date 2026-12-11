@@ -1,6 +1,7 @@
 """Emissione, revisione e revoca dei certificati di taratura."""
 
 import calendar
+import copy
 import uuid
 from datetime import UTC, date, datetime
 
@@ -169,6 +170,22 @@ class ReportService:
                                          self._context(cal, preview, False))
 
     # ------------------------------------------------------------------ contesto modello
+    @staticmethod
+    def _results_for_report(cal: Calibration) -> dict:
+        """Completa i risultati calcolati con versioni precedenti del motore (prove di ripetibilità, EMP in e)."""
+        results = copy.deepcopy(cal.results or {})
+        reps = results.get("repeatability") or []
+        tests = sorted((t for t in cal.tests if t.test_type == "repeatability"), key=lambda t: t.sequence)
+        snap = cal.instrument_snapshot or {}
+        e = float(snap.get("verification_e") or snap.get("division_d") or 0) or None
+        for i, r in enumerate(reps):
+            if not r.get("indications") and i < len(tests):
+                r["indications"] = [float(rd.indication) for rd in sorted(tests[i].readings, key=lambda x: x.sequence)]
+            if r.get("mpe_divisions") is None and r.get("mpe") is not None and e:
+                r["mpe_divisions"] = r["mpe"] / e
+            r.setdefault("standard_uncertainty", r.get("std_dev"))
+        return results
+
     def _context(self, cal: Calibration, report: CalibrationReport, signed: bool) -> dict:
         inst = cal.instrument
         site = self.s.get(CustomerSite, inst.site_id) if inst.site_id else None
@@ -179,7 +196,7 @@ class ReportService:
                     "accreditation": self.settings.lab_accreditation},
             "report": report, "cal": cal, "customer": inst.customer, "site": site,
             "inst": cal.instrument_snapshot or {}, "instrument_type": inst.instrument_type,
-            "technician": cal.technician.full_name, "results": cal.results or {},
+            "technician": cal.technician.full_name, "results": self._results_for_report(cal),
             "profile": profile, "dec": min(int(profile.get("decimals", 6)), 6),
             "decision_rule_text": DECISION_RULES.get(rule, rule), "signed": signed,
         }

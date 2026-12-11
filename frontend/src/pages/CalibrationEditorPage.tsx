@@ -318,7 +318,11 @@ export default function CalibrationEditorPage() {
           </Card>
           <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
             <Card sx={{ flex: 1 }}><CardHeader title="Ripetibilità" />
-              <CardContent sx={{ overflowX: "auto" }}>{res.repeatability.map((r, i) => (
+              <CardContent sx={{ overflowX: "auto" }}>{res.repeatability.map((r0, i) => {
+                // risultati calcolati prima dell'aggiornamento: le prove si prendono dai dati registrati
+                const repT = cal.tests.filter((t) => t.test_type === "repeatability")[i];
+                const r = { ...r0, indications: r0.indications?.length ? r0.indications : (repT?.readings.map((x) => Number(x.indication)) ?? []) };
+                return (
                 <Table key={i} size="small" sx={{ mb: 1 }}>
                   <TableHead><TableRow>
                     <TableCell>Carico ({unit})</TableCell>
@@ -334,7 +338,8 @@ export default function CalibrationEditorPage() {
                     <TableCell align="right">{n(r.standard_uncertainty ?? r.std_dev)}</TableCell>
                     <TableCell align="center"><VerdictChip passed={r.passed} /></TableCell>
                   </TableRow></TableBody>
-                </Table>))}
+                </Table>);
+              })}
               </CardContent></Card>
             <Card sx={{ flex: 1 }}><CardHeader title="Eccentricità" />
               <CardContent>{res.eccentricity && (
