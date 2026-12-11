@@ -22,7 +22,22 @@ interface PointRow { mass_ids: string[]; indication: string; zero_indication: st
 interface TestsForm { repeatability: RepRow[]; ecc: { load: string; center: string; positions: Record<string, string> } | null; indication: PointRow[] }
 
 const n = (v: number | null | undefined, d = 6) => (v === null || v === undefined || typeof v !== "number" ? "—" : v.toFixed(d));
-const dec = (s: string) => s.replace(",", ".");
+const TO_KG: Record<string, number> = { mg: 1e-6, g: 1e-3, kg: 1, t: 1000 };
+
+/** Converte un valore digitato ("1.234,5", "0,5 kg", " 12 ") in stringa numerica; vuoto → null. */
+function parseNum(raw: string, label: string): string | null {
+  let v = raw.trim().replace(/\s+/g, "").replace(/(mg|kg|g|t)$/i, "");
+  if (v === "") return null;
+  if (v.includes(",") && v.includes(".")) v = v.replace(/\./g, "").replace(",", ".");  // 1.234,5
+  else v = v.replace(",", ".");
+  if (!/^[-+]?\d*\.?\d+([eE][-+]?\d+)?$/.test(v)) throw new Error(`${label}: valore non valido «${raw}»`);
+  return v;
+}
+const req = (raw: string, label: string) => {
+  const v = parseNum(raw, label);
+  if (v === null) throw new Error(`${label}: valore obbligatorio`);
+  return v;
+};
 
 function fromCalibration(cal: Calibration): TestsForm {
   const rep = cal.tests.filter((t) => t.test_type === "repeatability")
@@ -63,7 +78,9 @@ export default function CalibrationEditorPage() {
 
   const editable = cal.status === "draft" || cal.status === "calculated";
   const unit = inst?.unit ?? "";
-  const massLabel = (m: ReferenceMass) => `${m.code} (${Number(m.nominal_value)} ${m.unit}, ${m.accuracy_class})`;
+  const massLabel = (m: ReferenceMass) =>
+    `${m.code} — ${Number(m.nominal_value).toLocaleString("it-IT")} ${m.unit}, ${m.accuracy_class ?? "ND"}${m.set_code ? ` (${m.set_code})` : ""}`;
+  const inUnit = (m: ReferenceMass) => Number(m.nominal_value) * (TO_KG[m.unit] ?? 1) / (TO_KG[unit] ?? 1);
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setMsg(null);
@@ -75,14 +92,25 @@ export default function CalibrationEditorPage() {
     } catch (e) { setMsg({ sev: "error", text: errorMessage(e) }); }
   };
 
-  const saveTests = () => run(() => api.put(`/calibrations/${cal.id}/tests`, {
-    version: cal.version,
-    repeatability: form.repeatability.filter((r) => r.load).map((r) => ({ load: dec(r.load), indications: r.indications.filter(Boolean).map(dec) })),
-    eccentricity: form.ecc?.load ? { load: dec(form.ecc.load), center: dec(form.ecc.center),
-      positions: Object.fromEntries(Object.entries(form.ecc.positions).filter(([, v]) => v).map(([k, v]) => [k, dec(v)])) } : null,
-    indication: form.indication.filter((p) => p.indication && p.mass_ids.length).map((p) => ({
-      mass_ids: p.mass_ids, indication: dec(p.indication), zero_indication: p.zero_indication ? dec(p.zero_indication) : null })),
-  }), "Dati delle prove salvati");
+  const saveTests = () => run(() => {
+    const repeatability = form.repeatability.filter((r) => r.load.trim()).map((r, i) => ({
+      load: req(r.load, `Ripetibilità ${i + 1} — carico`),
+      indications: r.indications.map((x, j) => parseNum(x, `Ripetibilità ${i + 1} — I${j + 1}`)).filter((x): x is string => x !== null),
+    }));
+    let eccentricity = null;
+    if (form.ecc && form.ecc.load.trim()) {
+      const positions = Object.fromEntries(Object.entries(form.ecc.positions)
+        .map(([k, v]) => [k, parseNum(v, `Eccentricità — posizione ${k}`)] as const).filter(([, v]) => v !== null));
+      if (!Object.keys(positions).length) throw new Error("Eccentricità: inserire almeno una posizione periferica");
+      eccentricity = { load: req(form.ecc.load, "Eccentricità — carico"), center: req(form.ecc.center, "Eccentricità — centro (C)"), positions };
+    }
+    const indication = form.indication.filter((p) => p.indication.trim() || p.mass_ids.length).map((p, i) => {
+      if (!p.mass_ids.length) throw new Error(`Punto ${i + 1}: selezionare le masse campione`);
+      return { mass_ids: p.mass_ids, indication: req(p.indication, `Punto ${i + 1} — indicazione`),
+        zero_indication: parseNum(p.zero_indication, `Punto ${i + 1} — zero`) };
+    });
+    return api.put(`/calibrations/${cal.id}/tests`, { version: cal.version, repeatability, eccentricity, indication });
+  }, "Dati delle prove salvati");
 
   const action = (path: string, body: object, ok: string) => run(() => api.post(`/calibrations/${cal.id}/${path}`, { version: cal.version, ...body }), ok);
   const setRep = (i: number, r: RepRow) => setForm({ ...form, repeatability: form.repeatability.map((x, j) => (j === i ? r : x)) });
@@ -173,13 +201,13 @@ export default function CalibrationEditorPage() {
               <CardContent>
                 {form.indication.map((p, i) => {
                   const selected = masses?.items.filter((m) => p.mass_ids.includes(m.id)) ?? [];
-                  const nominal = selected.reduce((s, m) => s + Number(m.nominal_value), 0);
+                  const nominal = +selected.reduce((s, m) => s + inUnit(m), 0).toPrecision(12);
                   return (
                     <Stack key={i} direction="row" spacing={1} sx={{ mb: 1.5 }} alignItems="center">
                       <Autocomplete multiple sx={{ flex: 1 }} size="small" disabled={!editable} options={masses?.items ?? []}
                         value={selected} getOptionLabel={massLabel} isOptionEqualToValue={(a, b) => a.id === b.id}
                         onChange={(_, v) => setPt(i, { ...p, mass_ids: v.map((m) => m.id) })}
-                        renderInput={(params) => <TextField {...params} label={`Punto ${i + 1} — masse (Σ nominale ${nominal || "—"})`} />} />
+                        renderInput={(params) => <TextField {...params} label={`Punto ${i + 1} — masse (Σ nominale ${nominal ? `${nominal.toLocaleString("it-IT")} ${unit}` : "—"})`} />} />
                       <TextField label="Zero" sx={{ width: 90 }} disabled={!editable} value={p.zero_indication} onChange={(e) => setPt(i, { ...p, zero_indication: e.target.value })} />
                       <TextField label="Indicazione" sx={{ width: 130 }} disabled={!editable} value={p.indication} onChange={(e) => setPt(i, { ...p, indication: e.target.value })} />
                       {editable && <IconButton size="small" onClick={() => setForm({ ...form, indication: form.indication.filter((_, j) => j !== i) })}><DeleteIcon fontSize="small" /></IconButton>}

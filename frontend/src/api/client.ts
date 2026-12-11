@@ -60,5 +60,6 @@ export function errorMessage(e: unknown): string {
     if (e.response?.status === 409) return "Il record è stato modificato da un altro utente: ricaricare i dati.";
     return e.message;
   }
+  if (e instanceof Error) return e.message;
   return String(e);
 }
