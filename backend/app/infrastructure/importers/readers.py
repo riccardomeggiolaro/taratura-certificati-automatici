@@ -34,3 +34,24 @@ def read_rows(data: bytes, filename: str, **opts: Any) -> Iterator[dict[str, Any
     if filename.lower().endswith((".xlsx", ".xlsm")):
         return read_excel(data, opts.get("sheet"))
     return read_csv(data, opts.get("delimiter"), opts.get("encoding", "utf-8-sig"))
+
+
+def read_workbook(data: bytes) -> dict[str, list[dict[str, Any]]]:
+    """Tutti i fogli di un file Excel: {nome foglio: [righe come dizionari]}. Righe vuote escluse."""
+    from openpyxl import load_workbook
+
+    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    out: dict[str, list[dict[str, Any]]] = {}
+    for ws in wb.worksheets:
+        rows = ws.iter_rows(values_only=True)
+        header = [str(h).strip() if h is not None else f"col{i}" for i, h in enumerate(next(rows, []))]
+        items: list[dict[str, Any]] = []
+        for idx, row in enumerate(rows, start=2):
+            if row is None or all(v in (None, "") for v in row):
+                continue
+            item = dict(zip(header, row, strict=False))
+            item["__row__"] = idx
+            items.append(item)
+        out[ws.title.strip()] = items
+    wb.close()
+    return out

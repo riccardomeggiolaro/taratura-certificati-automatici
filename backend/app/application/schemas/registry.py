@@ -8,20 +8,52 @@ from pydantic import EmailStr, Field, model_validator
 
 from .common import EntityRead, Schema, VersionedUpdate
 
-
 # ------------------------------------------------------------------ clienti
+SiteType = Literal["L", "S"]
+
+
 class CustomerSiteIn(Schema):
-    name: str = Field(max_length=150)
+    code: str | None = Field(None, max_length=30)
+    site_type: SiteType | None = None
+    name: str = Field(max_length=255)
     address: str | None = None
     city: str | None = None
-    province: str | None = Field(None, max_length=5)
+    province: str | None = Field(None, max_length=20)
     zip_code: str | None = None
     country: str = "IT"
+    vat_number: str | None = Field(None, max_length=50)
+    phone: str | None = Field(None, max_length=100)
+    fax: str | None = Field(None, max_length=50)
+    email: str | None = Field(None, max_length=255)
+    manager: str | None = Field(None, max_length=150)
+    notes: str | None = None
     is_main: bool = False
+
+
+class CustomerSiteCreate(CustomerSiteIn):
+    customer_id: uuid.UUID
+
+
+class CustomerSiteUpdate(VersionedUpdate):
+    site_type: SiteType | None = None
+    name: str | None = Field(None, max_length=255)
+    address: str | None = None
+    city: str | None = None
+    province: str | None = Field(None, max_length=20)
+    zip_code: str | None = None
+    vat_number: str | None = Field(None, max_length=50)
+    phone: str | None = Field(None, max_length=100)
+    fax: str | None = Field(None, max_length=50)
+    email: str | None = Field(None, max_length=255)
+    manager: str | None = Field(None, max_length=150)
+    notes: str | None = None
+    is_main: bool | None = None
 
 
 class CustomerSiteRead(CustomerSiteIn, EntityRead):
     customer_id: uuid.UUID
+    customer_code: str | None = None
+    customer_name: str | None = None
 
 
 class CustomerContactIn(Schema):
@@ -41,7 +73,8 @@ class CustomerContactRead(CustomerContactIn, EntityRead):
 class CustomerBase(Schema):
     code: str = Field(max_length=30)
     business_name: str = Field(max_length=255)
-    vat_number: str | None = None
+    vat_number: str | None = Field(None, max_length=50)
+    website: str | None = Field(None, max_length=255)
     tax_code: str | None = None
     email: EmailStr | None = None
     pec: EmailStr | None = None
@@ -58,7 +91,8 @@ class CustomerCreate(CustomerBase):
 
 class CustomerUpdate(VersionedUpdate):
     business_name: str | None = None
-    vat_number: str | None = None
+    vat_number: str | None = Field(None, max_length=50)
+    website: str | None = Field(None, max_length=255)
     tax_code: str | None = None
     email: EmailStr | None = None
     pec: EmailStr | None = None
@@ -80,12 +114,13 @@ AccuracyClass = Literal["I", "II", "III", "IIII"]
 
 
 class InstrumentBase(Schema):
-    customer_id: uuid.UUID
+    customer_id: uuid.UUID | None = None  # ricavato dalla sede se omesso
     site_id: uuid.UUID | None = None
-    internal_code: str | None = None
-    serial_number: str
-    manufacturer: str
+    internal_code: str | None = None  # matricola utilizzatore
+    serial_number: str | None = None
+    manufacturer: str | None = None
     model: str | None = None
+    description: str | None = Field(None, max_length=255)  # "Tipo"
     instrument_type: str = "NAWI"
     unit: str = "kg"
     max_capacity: Decimal = Field(gt=0)
@@ -110,13 +145,17 @@ class InstrumentCreate(InstrumentBase):
 class InstrumentUpdate(VersionedUpdate):
     site_id: uuid.UUID | None = None
     internal_code: str | None = None
+    serial_number: str | None = None
+    manufacturer: str | None = None
     model: str | None = None
+    description: str | None = Field(None, max_length=255)
     unit: str | None = None
     max_capacity: Decimal | None = Field(None, gt=0)
     min_capacity: Decimal | None = None
     division_d: Decimal | None = Field(None, gt=0)
     verification_e: Decimal | None = None
     accuracy_class: AccuracyClass | None = None
+    ranges: list[dict] | None = None
     location: str | None = None
     calibration_interval_months: int | None = Field(None, ge=1, le=120)
     next_calibration_date: date | None = None
@@ -126,7 +165,10 @@ class InstrumentUpdate(VersionedUpdate):
 
 
 class InstrumentRead(InstrumentBase, EntityRead):
+    customer_id: uuid.UUID
     customer_name: str | None = None
+    site_code: str | None = None
+    site_name: str | None = None
 
 
 
@@ -136,6 +178,7 @@ MassClass = Literal["E1", "E2", "F1", "F2", "M1", "M12", "M2", "M23", "M3"]
 
 class MassCertificateIn(Schema):
     certificate_number: str
+    certificate_type: str | None = None  # Certificato LAT | Rapporto interno
     issuer: str
     accreditation_number: str | None = None
     issue_date: date
@@ -163,7 +206,7 @@ class ReferenceMassBase(Schema):
     set_code: str | None = None
     nominal_value: Decimal = Field(gt=0)
     unit: str = "kg"
-    accuracy_class: MassClass
+    accuracy_class: MassClass | None = None
     material: str | None = None
     density_kg_m3: Decimal | None = None
     status: Literal["active", "in_calibration", "out_of_service", "retired"] = "active"
@@ -176,6 +219,7 @@ class ReferenceMassCreate(ReferenceMassBase):
 
 class ReferenceMassUpdate(VersionedUpdate):
     serial_number: str | None = None
+    accuracy_class: MassClass | None = None
     set_code: str | None = None
     material: str | None = None
     density_kg_m3: Decimal | None = None

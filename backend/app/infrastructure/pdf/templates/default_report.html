@@ -47,8 +47,8 @@
 <table class="kv">
   <tr><td class="k">Cliente</td><td>{{ customer.business_name }} {% if customer.vat_number %}(P.IVA {{ customer.vat_number }}){% endif %}</td></tr>
   <tr><td class="k">Sede</td><td>{{ site.name if site else "—" }} {{ site.address if site and site.address else "" }} {{ site.city if site and site.city else "" }}</td></tr>
-  <tr><td class="k">Strumento</td><td>{{ inst.manufacturer }} {{ inst.model or "" }} — tipo {{ instrument_type }}</td></tr>
-  <tr><td class="k">Matricola</td><td>{{ inst.serial_number }}</td></tr>
+  <tr><td class="k">Strumento</td><td>{{ inst.manufacturer or "" }} {{ inst.model or "" }}{% if inst.description %} — {{ inst.description }}{% endif %} — tipo {{ instrument_type }}</td></tr>
+  <tr><td class="k">Matricola</td><td>{{ inst.serial_number or "—" }}{% if inst.internal_code %} (matr. utilizzatore {{ inst.internal_code }}){% endif %}</td></tr>
   <tr><td class="k">Portata max / min</td><td>{{ inst.max_capacity }} {{ inst.unit }} / {{ inst.min_capacity or "—" }} {{ inst.unit }}</td></tr>
   <tr><td class="k">Divisione d / e</td><td>{{ inst.division_d }} {{ inst.unit }} / {{ inst.verification_e or inst.division_d }} {{ inst.unit }}</td></tr>
   <tr><td class="k">Classe di precisione</td><td>{{ inst.accuracy_class or "—" }}</td></tr>

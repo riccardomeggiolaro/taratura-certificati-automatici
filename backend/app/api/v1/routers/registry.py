@@ -10,9 +10,11 @@ from app.api.deps import (
     DbSession,
     crud_service,
     customer_service,
+    instrument_service,
     intervention_service,
     mass_service,
     require,
+    site_service,
     technician_service,
 )
 from app.application.schemas import registry as s
@@ -61,8 +63,14 @@ def customer_history(customer_id: uuid.UUID, db: DbSession):
             "calibrations": [CalibrationSummary.model_validate(c) for c in cals]}
 
 
+# ------------------------------------------------------------------ sedi
+sites = build_crud_router(prefix="/customer-sites", tag="Sedi", service=site_service, read=s.CustomerSiteRead,
+                          create=s.CustomerSiteCreate, update=s.CustomerSiteUpdate, perm_read=P.CUSTOMERS_READ,
+                          perm_write=P.CUSTOMERS_WRITE, filters=("customer_id", "site_type"), summary_name="sedi")
+
+
 # ------------------------------------------------------------------ strumenti
-instruments = build_crud_router(prefix="/instruments", tag="Strumenti", service=crud_service(Instrument),
+instruments = build_crud_router(prefix="/instruments", tag="Strumenti", service=instrument_service,
                                 read=s.InstrumentRead, create=s.InstrumentCreate, update=s.InstrumentUpdate,
                                 perm_read=P.INSTRUMENTS_READ, perm_write=P.INSTRUMENTS_WRITE,
                                 filters=("customer_id", "site_id", "status", "accuracy_class"))
@@ -150,7 +158,7 @@ checklists = build_crud_router(prefix="/checklist-templates", tag="Interventi", 
                                perm_read=P.INTERVENTIONS_READ, perm_write=P.INTERVENTIONS_PLAN,
                                summary_name="modelli checklist")
 
-for r in (customers, instruments, masses, technicians, interventions, checklists):
+for r in (customers, sites, instruments, masses, technicians, interventions, checklists):
     router.include_router(r)
 
 _ = status  # noqa: F841

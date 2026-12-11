@@ -12,7 +12,6 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
-    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -27,9 +26,10 @@ class Instrument(Entity, Base):
     __tablename__ = "instruments"
     customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id"), index=True)
     site_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customer_sites.id"))
-    internal_code: Mapped[str | None] = mapped_column(String(50))
-    serial_number: Mapped[str] = mapped_column(String(100))
-    manufacturer: Mapped[str] = mapped_column(String(100))
+    internal_code: Mapped[str | None] = mapped_column(String(50))  # matricola utilizzatore
+    serial_number: Mapped[str | None] = mapped_column(String(100), index=True)
+    manufacturer: Mapped[str | None] = mapped_column(String(100))
+    description: Mapped[str | None] = mapped_column(String(255))  # "Tipo" (es. Pesa a ponte elettronica)
     model: Mapped[str | None] = mapped_column(String(100))
     instrument_type: Mapped[str] = mapped_column(String(50), default="NAWI")  # bilancia, bascula, ...
     unit: Mapped[str] = mapped_column(String(10), default="kg")
@@ -50,7 +50,8 @@ class Instrument(Entity, Base):
         TSVECTOR,
         Computed(
             "to_tsvector('simple', coalesce(serial_number,'') || ' ' || coalesce(manufacturer,'') || ' ' ||"
-            " coalesce(model,'') || ' ' || coalesce(internal_code,'') || ' ' || coalesce(location,''))",
+            " coalesce(model,'') || ' ' || coalesce(internal_code,'') || ' ' || coalesce(location,'') || ' ' ||"
+            " coalesce(description,''))",
             persisted=True,
         ),
     )
@@ -61,8 +62,15 @@ class Instrument(Entity, Base):
     def customer_name(self) -> str | None:
         return self.customer.business_name if self.customer else None
 
+    @property
+    def site_code(self) -> str | None:
+        return self.site.code if self.site else None
+
+    @property
+    def site_name(self) -> str | None:
+        return self.site.name if self.site else None
+
     __table_args__ = (
-        UniqueConstraint("manufacturer", "serial_number", name="uq_instruments_manufacturer_serial"),
         CheckConstraint("accuracy_class IN ('I','II','III','IIII') OR accuracy_class IS NULL", name="accuracy_class"),
         CheckConstraint("status IN ('active','out_of_service','retired')", name="status"),
         CheckConstraint("max_capacity > 0 AND division_d > 0", name="metrology"),

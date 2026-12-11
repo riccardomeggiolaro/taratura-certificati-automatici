@@ -7,6 +7,7 @@ import {
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import BusinessIcon from "@mui/icons-material/Business";
 import ScaleIcon from "@mui/icons-material/Scale";
+import PlaceIcon from "@mui/icons-material/Place";
 import FitnessCenterIcon from "@mui/icons-material/FitnessCenter";
 import EngineeringIcon from "@mui/icons-material/Engineering";
 import EventIcon from "@mui/icons-material/Event";
@@ -35,6 +36,7 @@ const SECTIONS: { title: string; items: NavItem[] }[] = [
   ] },
   { title: "Anagrafiche", items: [
     { to: "/customers", label: "Clienti", icon: <BusinessIcon />, perm: "customers:read" },
+    { to: "/sites", label: "Sedi", icon: <PlaceIcon />, perm: "customers:read" },
     { to: "/instruments", label: "Strumenti", icon: <ScaleIcon />, perm: "instruments:read" },
     { to: "/masses", label: "Masse campione", icon: <FitnessCenterIcon />, perm: "masses:read" },
     { to: "/technicians", label: "Tecnici", icon: <EngineeringIcon />, perm: "technicians:read" },

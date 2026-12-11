@@ -87,6 +87,17 @@ Revisione di un certificato emesso: `POST /calibrations/{id}/reopen {"version", 
 | `GET` | `/customers/{item_id}` | Get Item | `customers:read` |
 | `PATCH` | `/customers/{item_id}` | Update Item | `customers:write` |
 
+
+### Sedi
+
+| Metodo | Percorso | Descrizione | Permesso |
+|---|---|---|---|
+| `GET` | `/customer-sites` | Elenco sedi (filtri `customer_id`, `site_type`; ricerca su codice, nome, località) | `customers:read` |
+| `POST` | `/customer-sites` | Create Item | `customers:write` |
+| `GET` | `/customer-sites/{item_id}` | Get Item | `customers:read` |
+| `PATCH` | `/customer-sites/{item_id}` | Update Item | `customers:write` |
+| `DELETE` | `/customer-sites/{item_id}` | Delete Item | `customers:write` |
+
 ### Strumenti
 
 | Metodo | Percorso | Descrizione | Permesso |
@@ -211,6 +222,8 @@ Revisione di un certificato emesso: `POST /calibrations/{id}/reopen {"version", 
 | `GET` | `/imports` | List Imports | `import:run` |
 | `POST` | `/imports` | Import Excel/CSV/SCALEMAN. dry_run=true valida senza scrivere | `import:run` |
 | `GET` | `/imports/presets` | Import Presets | `import:run` |
+| `POST` | `/imports/anagrafiche` | Import file anagrafiche (fogli Clienti, Sedi, Strumenti, Masse). dry_run=true valida senza scrivere | `import:run` |
+| `GET` | `/imports/anagrafiche/template` | Modello Excel vuoto del file anagrafiche | `import:run` |
 
 ### Ricerca
 

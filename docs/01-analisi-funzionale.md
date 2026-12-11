@@ -93,6 +93,7 @@ Dettaglio permessi: [07-sicurezza-ruoli-permessi.md](07-sicurezza-ruoli-permessi
 - RF-11.1 Import Excel (.xlsx) e CSV (rilevamento separatore) per clienti, strumenti, masse.
 - RF-11.2 Mapping colonne configurabile, preset SCALEMAN; formato numeri/date italiano.
 - RF-11.3 Modalità *simulazione* (validazione senza scrittura) con report errori per riga.
+- RF-11.4 Import del **file anagrafiche** (un unico .xlsx con fogli Clienti, Sedi, Strumenti, Masse, nell'ordine): crea o aggiorna i record (clienti, sedi e masse per codice; strumenti per sede + matricola + matricola utilizzatore + modello + costruttore), con riepilogo per foglio ed errori/avvisi per riga. Portate e divisioni multi-campo separate da `\`; scadenza certificato masse = data taratura + 24 mesi (LAT) o + 12 mesi (altri); P.IVA numeriche completate con gli zeri iniziali persi da Excel. Modello vuoto scaricabile.
 
 ## 1.4 Requisiti non funzionali
 

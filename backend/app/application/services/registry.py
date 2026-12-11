@@ -9,7 +9,9 @@ from app.application.schemas.registry import (
     AuthorizationIn,
     CustomerContactIn,
     CustomerCreate,
+    CustomerSiteCreate,
     CustomerSiteIn,
+    InstrumentCreate,
     InterventionCreate,
     MassCertificateIn,
     QualificationIn,
@@ -22,6 +24,7 @@ from app.infrastructure.db.models import (
     Customer,
     CustomerContact,
     CustomerSite,
+    Instrument,
     Intervention,
     InterventionChecklistItem,
     ReferenceMass,
@@ -56,6 +59,44 @@ class CustomerService(CrudService[Customer]):
         self.repo.session.add(contact)
         self.repo.session.flush()
         return contact
+
+
+class CustomerSiteService(CrudService[CustomerSite]):
+    def create(self, data: CustomerSiteCreate) -> CustomerSite:
+        payload = data.model_dump()
+        if payload.get("site_type") == "L":
+            payload["is_main"] = True
+        return self._guard(lambda: self.repo.add(CustomerSite(**payload)))
+
+
+class InstrumentService(CrudService[Instrument]):
+    """Lo strumento appartiene a una sede: il cliente viene ricavato dalla sede."""
+
+    def _resolve_customer(self, payload: dict) -> None:
+        site_id = payload.get("site_id")
+        if site_id:
+            site = self.repo.session.get(CustomerSite, site_id)
+            if site is None or site.deleted_at is not None:
+                raise NotFoundError("Sede non trovata")
+            if payload.get("customer_id") and payload["customer_id"] != site.customer_id:
+                raise BusinessRuleError("La sede indicata non appartiene al cliente")
+            payload["customer_id"] = site.customer_id
+        if not payload.get("customer_id"):
+            raise BusinessRuleError("Indicare la sede (o il cliente) dello strumento")
+
+    def create(self, data: InstrumentCreate) -> Instrument:
+        payload = data.model_dump()
+        self._resolve_customer(payload)
+        return self._guard(lambda: self.repo.add(Instrument(**payload)))
+
+    def update(self, id_: uuid.UUID, data):  # noqa: ANN001
+        obj = self.repo.get(id_)
+        payload = data.model_dump(exclude_unset=True)
+        version = payload.pop("version", None)
+        if payload.get("site_id"):
+            payload["customer_id"] = None
+            self._resolve_customer(payload)
+        return self._guard(lambda: self.repo.update(obj, payload, version))
 
 
 class ReferenceMassService(CrudService[ReferenceMass]):
