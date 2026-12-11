@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import {
   Alert, Autocomplete, Box, Button, Card, CardContent, CardHeader, Chip, Dialog, DialogActions, DialogContent,
   DialogTitle, Grid2 as Grid, IconButton, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs,
-  TextField, Typography,
+  TextField, Tooltip, Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
@@ -81,6 +81,8 @@ export default function CalibrationEditorPage() {
   const massLabel = (m: ReferenceMass) =>
     `${m.code} — ${Number(m.nominal_value).toLocaleString("it-IT")} ${m.unit}, ${m.accuracy_class ?? "ND"}${m.set_code ? ` (${m.set_code})` : ""}`;
   const inUnit = (m: ReferenceMass) => Number(m.nominal_value) * (TO_KG[m.unit] ?? 1) / (TO_KG[unit] ?? 1);
+  // masse più grandi in cima: per gli strumenti di grande portata si trovano subito
+  const massOptions = [...(masses?.items ?? [])].sort((a, b) => inUnit(b) - inUnit(a) || a.code.localeCompare(b.code));
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setMsg(null);
@@ -197,17 +199,19 @@ export default function CalibrationEditorPage() {
           <Grid size={{ xs: 12, lg: 6 }}>
             <Card>
               <CardHeader title="Errori di indicazione / linearità" subheader="Masse campione applicate e indicazione letta"
-                action={editable && <IconButton onClick={() => setForm({ ...form, indication: [...form.indication, { mass_ids: [], indication: "", zero_indication: "" }] })}><AddIcon /></IconButton>} />
+                action={editable && <Tooltip title="Aggiungi un punto di prova"><Button size="small" startIcon={<AddIcon />} onClick={() => setForm({ ...form, indication: [...form.indication, { mass_ids: [], indication: "", zero_indication: "" }] })}>Punto</Button></Tooltip>} />
               <CardContent>
                 {form.indication.map((p, i) => {
                   const selected = masses?.items.filter((m) => p.mass_ids.includes(m.id)) ?? [];
                   const nominal = +selected.reduce((s, m) => s + inUnit(m), 0).toPrecision(12);
                   return (
                     <Stack key={i} direction="row" spacing={1} sx={{ mb: 1.5 }} alignItems="center">
-                      <Autocomplete multiple sx={{ flex: 1 }} size="small" disabled={!editable} options={masses?.items ?? []}
+                      <Autocomplete multiple sx={{ flex: 1 }} size="small" disabled={!editable} options={massOptions}
                         value={selected} getOptionLabel={massLabel} isOptionEqualToValue={(a, b) => a.id === b.id}
+                        disableCloseOnSelect filterSelectedOptions noOptionsText="Nessuna massa"
                         onChange={(_, v) => setPt(i, { ...p, mass_ids: v.map((m) => m.id) })}
-                        renderInput={(params) => <TextField {...params} label={`Punto ${i + 1} — masse (Σ nominale ${nominal ? `${nominal.toLocaleString("it-IT")} ${unit}` : "—"})`} />} />
+                        renderInput={(params) => <TextField {...params} placeholder={selected.length ? "Aggiungi massa…" : "Cerca massa (codice, nominale, pesiera)…"}
+                          helperText={i === 0 ? "Più masse nello stesso punto: selezionale tutte in questo campo" : undefined} label={`Punto ${i + 1} — masse (Σ nominale ${nominal ? `${nominal.toLocaleString("it-IT")} ${unit}` : "—"})`} />} />
                       <TextField label="Zero" sx={{ width: 90 }} disabled={!editable} value={p.zero_indication} onChange={(e) => setPt(i, { ...p, zero_indication: e.target.value })} />
                       <TextField label="Indicazione" sx={{ width: 130 }} disabled={!editable} value={p.indication} onChange={(e) => setPt(i, { ...p, indication: e.target.value })} />
                       {editable && <IconButton size="small" onClick={() => setForm({ ...form, indication: form.indication.filter((_, j) => j !== i) })}><DeleteIcon fontSize="small" /></IconButton>}
