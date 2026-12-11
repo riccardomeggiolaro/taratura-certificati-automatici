@@ -48,6 +48,11 @@ def test_repeatability_and_eccentricity():
                                              positions={"1": 10.001, "2": 9.999, "3": 10.002, "4": 10.000}), INST)
     assert ecc.max_abs_deviation == pytest.approx(0.002)
     assert ecc.relative_uncertainty == pytest.approx(0.002 / (2 * 10 * math.sqrt(3)))
+    # senza lettura al centro: scostamenti rispetto al valore nominale del carico
+    ecc_nom = eng.eccentricity(EccentricityInput(load=10, center_indication=None,
+                                                 positions={"1": 10.001, "2": 9.997, "3": 10.002}), INST)
+    assert ecc_nom.deviations["2"] == pytest.approx(-0.003)
+    assert ecc_nom.max_abs_deviation == pytest.approx(0.003)
 
 
 def test_full_calculation_cg18_formulas():

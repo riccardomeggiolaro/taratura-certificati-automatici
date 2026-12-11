@@ -3,7 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.domain.calibration.profile import CalculationProfile
 
@@ -62,14 +62,30 @@ class CalibrationUpdate(VersionedUpdate):
 
 # ---------------------------------------------------------------- dati delle prove
 class RepeatabilityData(Schema):
-    load: Decimal = Field(gt=0)
+    """Carico = somma dei nominali delle masse scelte (nell'unità dello strumento); `load` solo senza masse."""
+    mass_ids: list[uuid.UUID] = []
+    load: Decimal | None = Field(None, gt=0)
     indications: list[Decimal] = Field(min_length=2)
+
+    @model_validator(mode="after")
+    def _load_or_masses(self):  # noqa: ANN202
+        if not self.mass_ids and self.load is None:
+            raise ValueError("Ripetibilità: selezionare le masse del carico")
+        return self
 
 
 class EccentricityData(Schema):
-    load: Decimal = Field(gt=0)
-    center: Decimal
+    """Scostamenti rispetto al nominale del carico; `center` resta solo per compatibilità."""
+    mass_ids: list[uuid.UUID] = []
+    load: Decimal | None = Field(None, gt=0)
+    center: Decimal | None = None
     positions: dict[str, Decimal] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _load_or_masses(self):  # noqa: ANN202
+        if not self.mass_ids and self.load is None:
+            raise ValueError("Eccentricità: selezionare le masse del carico")
+        return self
 
 
 class IndicationData(Schema):

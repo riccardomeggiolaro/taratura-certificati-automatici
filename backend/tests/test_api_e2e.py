@@ -1,6 +1,8 @@
 """Flusso completo: anagrafiche → taratura → calcolo → riesame → approvazione → certificato firmato → audit."""
 from datetime import date, timedelta
 
+import pytest
+
 
 def login(client, username, password):
     r = client.post("/api/v1/auth/login", json={"username": username, "password": password})
@@ -71,6 +73,12 @@ def test_full_calibration_workflow(client):
                 "temperature_start": "20.1", "temperature_end": "20.6", "humidity": "45"}
     r = client.post("/api/v1/calibrations", headers=admin, json=cal_body)
     assert r.status_code == 422 and r.json()["code"] == "technician_not_authorized"
+    # autorizzazione con portata massima (sempre in kg) inferiore alla portata dello strumento → ancora rifiutata
+    r = client.post(f"/api/v1/technicians/{tech['id']}/authorizations", headers=admin, json={
+        "activity": "calibrate", "accuracy_classes": "II,III", "max_capacity_limit": "20", "unit": "g",
+        "authorized_by": "Resp. Tecnico", "valid_from": str(today - timedelta(days=30))})
+    assert r.status_code == 201 and r.json()["unit"] == "kg"
+    assert client.post("/api/v1/calibrations", headers=admin, json=cal_body).status_code == 422
     client.post(f"/api/v1/technicians/{tech['id']}/authorizations", headers=admin, json={
         "activity": "calibrate", "accuracy_classes": "II,III", "authorized_by": "Resp. Tecnico",
         "valid_from": str(today - timedelta(days=30))})
@@ -82,8 +90,9 @@ def test_full_calibration_workflow(client):
 
     r = client.put(f"/api/v1/calibrations/{cal['id']}/tests", headers=admin, json={
         "version": cal["version"],
-        "repeatability": [{"load": "15", "indications": ["15.000", "15.001", "15.000", "15.001", "15.000"]}],
-        "eccentricity": {"load": "10", "center": "10.000", "positions": {"1": "10.001", "2": "10.000", "3": "9.999", "4": "10.001"}},
+        # carichi di ripetibilità ed eccentricità dati dalle masse selezionate
+        "repeatability": [{"mass_ids": [masses["M10A"], masses["M5"]], "indications": ["15.000", "15.001", "15.000", "15.001", "15.000"]}],
+        "eccentricity": {"mass_ids": [masses["M10A"]], "positions": {"1": "10.001", "2": "10.000", "3": "9.999", "4": "10.001", "5": "10.000"}},
         "indication": [
             {"mass_ids": [masses["M5"]], "indication": "5.000"},
             {"mass_ids": [masses["M10A"]], "indication": "10.000"},
@@ -91,12 +100,20 @@ def test_full_calibration_workflow(client):
         ]})
     assert r.status_code == 200, r.text
     cal = r.json()
+    rep_t = next(t for t in cal["tests"] if t["test_type"] == "repeatability")
+    ecc_t = next(t for t in cal["tests"] if t["test_type"] == "eccentricity")
+    assert float(rep_t["load"]) == 15 and len(rep_t["readings"][0]["mass_ids"]) == 2
+    assert float(ecc_t["load"]) == 10 and len(ecc_t["readings"]) == 5
+    assert all(rd["position"] != "C" for rd in ecc_t["readings"])
 
     r = client.post(f"/api/v1/calibrations/{cal['id']}/calculate", headers=admin, json={"version": cal["version"]})
     assert r.status_code == 200, r.text
     cal = r.json()
     assert cal["status"] == "calculated"
     assert len(cal["results"]["points"]) == 3
+    # eccentricità senza centro: scostamenti rispetto al nominale (10 kg)
+    assert cal["results"]["eccentricity"]["max_abs_deviation"] == pytest.approx(0.001)
+    assert cal["results"]["repeatability"][0]["load"] == pytest.approx(15)
     assert cal["results"]["masses_used"][0]["certificate"].startswith("LAT-")
     assert cal["profile_snapshot"]["method"].startswith("EURAMET")
 

@@ -49,8 +49,8 @@
   <tr><td class="k">Sede</td><td>{{ site.name if site else "—" }} {{ site.address if site and site.address else "" }} {{ site.city if site and site.city else "" }}</td></tr>
   <tr><td class="k">Strumento</td><td>{{ inst.manufacturer or "" }} {{ inst.model or "" }}{% if inst.description %} — {{ inst.description }}{% endif %} — tipo {{ instrument_type }}</td></tr>
   <tr><td class="k">Matricola</td><td>{{ inst.serial_number or "—" }}{% if inst.internal_code %} (matr. utilizzatore {{ inst.internal_code }}){% endif %}</td></tr>
-  <tr><td class="k">Portata max / min</td><td>{{ inst.max_capacity }} {{ inst.unit }} / {{ inst.min_capacity or "—" }} {{ inst.unit }}</td></tr>
-  <tr><td class="k">Divisione d / e</td><td>{{ inst.division_d }} {{ inst.unit }} / {{ inst.verification_e or inst.division_d }} {{ inst.unit }}</td></tr>
+  <tr><td class="k">Portata max / Pesata min</td><td>{{ inst.max_capacity }} {{ inst.unit }} / {{ inst.min_capacity or "—" }} {{ inst.unit }}</td></tr>
+  <tr><td class="k">Divisione</td><td>{{ inst.division_d }} {{ inst.unit }}</td></tr>
   <tr><td class="k">Classe di precisione</td><td>{{ inst.accuracy_class or "—" }}</td></tr>
   <tr><td class="k">Ubicazione</td><td>{{ inst.location or "—" }}</td></tr>
 </table>

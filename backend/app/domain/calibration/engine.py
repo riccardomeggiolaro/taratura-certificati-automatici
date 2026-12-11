@@ -5,6 +5,7 @@ Riferimenti principali (cg-18 v4.0):
   * §7.1.1 incertezza dell'indicazione
         u²(I) = d0²/12 + dI²/12 + s² + u²(δI_ecc)
   * §7.1.1.4 eccentricità  u_rel(δI_ecc) = |ΔI_ecc,i|max / (2 · L_ecc · √3)
+    (ΔI_ecc,i rispetto al centro se letto, altrimenti rispetto al valore nominale del carico)
   * §7.1.2 incertezza del valore di riferimento
         u²(m_ref) = u²(δm_c) + u²(δm_B) + u²(δm_D)
   * §7.1.3 incertezza dell'errore  u²(E) = u²(I) + u²(m_ref)
@@ -40,7 +41,7 @@ from .mpe import oiml_r76_mpe
 from .oiml_r111 import oiml_r111_mpe
 from .profile import CalculationProfile
 
-ENGINE_VERSION = "1.1.0"
+ENGINE_VERSION = "1.2.0"
 SQRT3 = math.sqrt(3)
 
 
@@ -97,7 +98,8 @@ class CalibrationEngine:
             raise CalibrationCalculationError("Eccentricità senza posizioni")
         if data.load <= 0:
             raise CalibrationCalculationError("Carico di eccentricità non valido")
-        dev = {pos: ind - data.center_indication for pos, ind in data.positions.items()}
+        ref = data.load if data.center_indication is None else data.center_indication
+        dev = {pos: ind - ref for pos, ind in data.positions.items()}
         max_dev = max(abs(v) for v in dev.values())
         u_rel = max_dev / (2 * data.load * SQRT3)
         mpe = self.mpe(data.load, instrument)

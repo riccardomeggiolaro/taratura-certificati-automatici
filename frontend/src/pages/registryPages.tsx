@@ -11,7 +11,7 @@ import dayjs from "dayjs";
 import { api, errorMessage } from "@/api/client";
 import type { Customer, CustomerSite, Instrument, Intervention, ReferenceMass, Technician } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
-import FormDialog from "@/components/FormDialog";
+import FormDialog, { ALL } from "@/components/FormDialog";
 import ResourcePage from "@/components/ResourcePage";
 import StatusChip from "@/components/StatusChip";
 
@@ -123,14 +123,12 @@ export function InstrumentsPage() {
         { field: "model", headerName: "Modello", width: 130 },
         { field: "serial_number", headerName: "Serial Number", width: 130 },
         { field: "portate", headerName: "Portate", width: 170, valueGetter: (_v, r) => portate(r) },
-        { field: "divisioni", headerName: "Divisioni", width: 150, valueGetter: (_v, r) => divisioni(r) },
+        { field: "divisioni", headerName: "Divisione", width: 150, valueGetter: (_v, r) => divisioni(r) },
         { field: "description", headerName: "Tipo", flex: 1, minWidth: 180 },
         { field: "internal_code", headerName: "Matr. Utilizzatore", width: 130 },
         { field: "manufacturer", headerName: "Costruttore", width: 140 },
         { field: "location", headerName: "Ubicazione", width: 130 },
         { field: "notes", headerName: "Note strumento", width: 220 },
-        { field: "next_calibration_date", headerName: "Prossima tar.", width: 120, valueFormatter: (v) => fmtDate(v),
-          cellClassName: (p) => (p.value && dayjs(p.value as string).isBefore(dayjs()) ? "overdue" : "") },
         { field: "status", headerName: "Stato", width: 120, renderCell: (p) => <StatusChip status={p.value} /> },
       ]}
       fields={[
@@ -144,11 +142,8 @@ export function InstrumentsPage() {
         { name: "location", label: "Ubicazione", width: 6 },
         { name: "unit", label: "Unità", type: "select", width: 3, options: ["mg", "g", "kg", "t"].map((u) => ({ value: u, label: u })) },
         { name: "max_capacity", label: "Portata max", type: "number", required: true, width: 3 },
-        { name: "division_d", label: "Divisione d", type: "number", required: true, width: 3 },
-        { name: "verification_e", label: "Divisione di verifica e", type: "number", width: 3 },
-        { name: "min_capacity", label: "Portata min", type: "number", width: 4 },
-        { name: "calibration_interval_months", label: "Periodicità (mesi)", type: "number", width: 4 },
-        { name: "next_calibration_date", label: "Prossima taratura", type: "date", width: 4 },
+        { name: "division_d", label: "Divisione", type: "number", required: true, width: 3 },
+        { name: "min_capacity", label: "Pesata min", type: "number", width: 3 },
         { name: "status", label: "Stato", type: "select", options: [
           { value: "active", label: "Attivo" }, { value: "out_of_service", label: "Fuori servizio" }, { value: "retired", label: "Dismesso" }] },
         { name: "notes", label: "Note strumento", type: "textarea", width: 12 },
@@ -171,6 +166,20 @@ export function MassesPage() {
       <ResourcePage<ReferenceMass>
         title="Masse campione" resource="reference-masses" table="reference_masses" permWrite="masses:write"
         orderBy="code" toolbar={<ImportButton />}
+        groupBy={{
+          key: (r) => r.set_code?.trim() || "",
+          label: (k, rows) => {
+            const kg = rows.reduce((s, r) => s + Number(r.nominal_value) * (TO_G[r.unit] ?? 1) / 1000, 0);
+            const exp = rows.map((r) => current(r)?.expiry_date).filter(Boolean).sort()[0];
+            return (
+              <span>
+                <b>{k ? `Pesiera ${k}` : "Senza pesiera"}</b>
+                {` — ${rows.length} ${rows.length === 1 ? "massa" : "masse"}, Σ nominale ${fmtNum(+kg.toPrecision(9))} kg`}
+                {exp ? ` — prima scadenza ${fmtDate(exp)}` : ""}
+              </span>
+            );
+          },
+        }}
         columns={[
           { field: "code", headerName: "Codice Massa", width: 110 },
           { field: "set_code", headerName: "Pesiera", width: 120 },
@@ -240,6 +249,12 @@ export function MassesPage() {
 }
 
 // ------------------------------------------------------------------ tecnici
+const ACTIVITIES = [
+  { value: "calibrate", label: "Esecuzione tarature" }, { value: "review", label: "Riesame" },
+  { value: "approve", label: "Approvazione" }, { value: "sign", label: "Firma certificati" },
+];
+const activityLabel = (a: string) => ACTIVITIES.find((x) => x.value === a)?.label ?? a;
+
 export function TechniciansPage() {
   const { can } = useAuth();
   const qc = useQueryClient();
@@ -253,9 +268,9 @@ export function TechniciansPage() {
           { field: "last_name", headerName: "Cognome", width: 160 },
           { field: "first_name", headerName: "Nome", width: 160 },
           { field: "email", headerName: "Email", flex: 1 },
-          { field: "auths", headerName: "Autorizzazioni attive", width: 220,
+          { field: "auths", headerName: "Autorizzazioni attive", flex: 1, minWidth: 320,
             valueGetter: (_v, r) => r.authorizations.filter((a) => !a.revoked && (!a.valid_to || dayjs(a.valid_to).isAfter(dayjs())))
-              .map((a) => `${a.activity}${a.accuracy_classes ? ` (${a.accuracy_classes})` : ""}`).join(", ") || "—" },
+              .map((a) => `${activityLabel(a.activity)}${a.accuracy_classes ? ` (${a.accuracy_classes})` : ""}${a.max_capacity_limit ? ` ≤ ${fmtNum(a.max_capacity_limit)} kg` : ""}`).join(", ") || "—" },
           { field: "quals", headerName: "Qualifiche", width: 100, valueGetter: (_v, r) => r.qualifications.length },
           { field: "is_active", headerName: "Attivo", type: "boolean", width: 80 },
         ]}
@@ -274,20 +289,29 @@ export function TechniciansPage() {
       <FormDialog
         open={!!authFor} title={`Autorizzazione — ${authFor ? `${authFor.first_name} ${authFor.last_name}` : ""}`}
         fields={[
-          { name: "activity", label: "Attività", type: "select", required: true, options: [
-            { value: "calibrate", label: "Esecuzione tarature" }, { value: "review", label: "Riesame" },
-            { value: "approve", label: "Approvazione" }, { value: "sign", label: "Firma certificati" }] },
-          { name: "accuracy_classes", label: "Classi (es. II,III)" },
-          { name: "max_capacity_limit", label: "Portata massima autorizzata", type: "number", width: 4 },
-          { name: "unit", label: "Unità", width: 4 },
-          { name: "authorized_by", label: "Autorizzato da", required: true, width: 4 },
+          { name: "activity", label: "Attività", type: "multiselect", allLabel: "Tutte le attività", required: true, width: 12, options: ACTIVITIES },
+          { name: "accuracy_classes", label: "Classi", type: "multiselect", allLabel: "Tutte le classi", width: 6,
+            options: ["I", "II", "III", "IIII"].map((c) => ({ value: c, label: c })) },
+          { name: "max_capacity_limit", label: "Portata massima autorizzata (kg)", type: "number", allLabel: "Tutte le portate", width: 6 },
+          { name: "authorized_by", label: "Autorizzato da", required: true, width: 12 },
           { name: "valid_from", label: "Valida dal", type: "date", required: true },
           { name: "valid_to", label: "Valida fino al", type: "date" },
         ]}
-        initial={{ valid_from: dayjs().format("YYYY-MM-DD") }}
+        initial={{ valid_from: dayjs().format("YYYY-MM-DD"), activity: ALL, accuracy_classes: ALL, max_capacity_limit: ALL }}
         onClose={() => setAuthFor(null)}
         onSubmit={async (v) => {
-          await api.post(`/technicians/${authFor!.id}/authorizations`, v);
+          const activities = v.activity === ALL ? ACTIVITIES.map((a) => a.value) : ((v.activity as string[] | null) ?? []);
+          if (!activities.length) throw new Error("Selezionare almeno un'attività (o «Tutte le attività»)");
+          const classes = v.accuracy_classes === ALL ? [] : ((v.accuracy_classes as string[] | null) ?? []);
+          const limit = v.max_capacity_limit === ALL ? null : v.max_capacity_limit;
+          if (v.max_capacity_limit !== ALL && (limit === null || limit === undefined || limit === ""))
+            throw new Error("Indicare la portata massima o spuntare «Tutte le portate»");
+          for (const activity of activities) {
+            await api.post(`/technicians/${authFor!.id}/authorizations`, {
+              activity, accuracy_classes: classes.length ? classes.join(",") : null, max_capacity_limit: limit,
+              authorized_by: v.authorized_by, valid_from: v.valid_from, valid_to: v.valid_to,
+            });
+          }
           await qc.invalidateQueries({ queryKey: ["technicians"] });
         }}
       />

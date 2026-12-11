@@ -65,7 +65,7 @@ class RepeatabilityInput:
 @dataclass(frozen=True)
 class EccentricityInput:
     load: float
-    center_indication: float
+    center_indication: float | None  # None: scostamenti rispetto al valore nominale del carico
     positions: dict[str, float]  # nome posizione -> indicazione
 
 

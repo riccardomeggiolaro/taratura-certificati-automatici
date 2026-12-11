@@ -32,8 +32,8 @@ POST /api/v1/calibrations
 
 PUT /api/v1/calibrations/{id}/tests
 {"version": 1,
- "repeatability": [{"load": "15", "indications": ["15.000", "15.001", "15.000", "15.001", "15.000"]}],
- "eccentricity": {"load": "10", "center": "10.000", "positions": {"1": "10.001", "2": "10.000", "3": "9.999", "4": "10.001"}},
+ "repeatability": [{"mass_ids": ["<id M10>", "<id M5>"], "indications": ["15.000", "15.001", "15.000"]}],
+ "eccentricity": {"mass_ids": ["<id M10>"], "positions": {"1": "10.001", "2": "10.000", "3": "9.999", "4": "10.001", "5": "10.000"}},
  "indication": [{"mass_ids": ["<F1-5kg>"], "indication": "5.000"},
                 {"mass_ids": ["<F1-10kg-A>", "<F1-10kg-B>"], "indication": "20.001"}]}
 

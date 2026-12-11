@@ -35,7 +35,7 @@ def build_crud_router(
                 dependencies=[Depends(require(perm_read))])
     def list_items(svc: Svc, flt: Annotated[dict, Depends(_filters_dep)],
                    q: str | None = Query(None, description="Ricerca full-text"),
-                   offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=500),
+                   offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=2000),
                    order_by: str | None = Query(None, description="campo, prefisso '-' per ordine discendente")):
         items, total = svc.list(offset=offset, limit=limit, filters=flt, q=q, order_by=order_by)
         return Page(items=[read.model_validate(i) for i in items], total=total, offset=offset, limit=limit)

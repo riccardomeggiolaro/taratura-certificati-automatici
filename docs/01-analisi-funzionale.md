@@ -37,10 +37,11 @@ Dettaglio permessi: [07-sicurezza-ruoli-permessi.md](07-sicurezza-ruoli-permessi
 
 ### M2 — Strumenti
 - RF-2.1 Dati identificativi: matricola, marca, modello, codice interno, tipo, ubicazione, cliente/sede. Unicità marca+matricola.
-- RF-2.2 Dati metrologici: unità, portata max/min, divisione *d*, divisione di verifica *e*, classe OIML (I–IIII), campi multipli (JSON `ranges`).
-- RF-2.3 Periodicità, data ultima e prossima taratura (aggiornate automaticamente all'emissione del certificato).
-- RF-2.4 Allegati (foto targa, manuali, documenti).
-- RF-2.5 Storico tarature dello strumento.
+- RF-2.2 Dati metrologici: unità, portata max, pesata min, divisione (unica: *e* = *d*), classe OIML (I–IIII), campi multipli (JSON `ranges`).
+- RF-2.3 Nessuna periodicità né scadenza di taratura degli strumenti (lo scadenzario riguarda masse e tecnici).
+- RF-2.4 Prove: i carichi di ripetibilità ed eccentricità sono dati dalle masse campione selezionate (somma dei nominali); numero di letture e di punti di appoggio libero; scostamenti di eccentricità rispetto al valore nominale del carico; nei punti di linearità lo zero si assume nullo e si mostra il valore nominale.
+- RF-2.5 Allegati (foto targa, manuali, documenti).
+- RF-2.6 Storico tarature dello strumento.
 
 ### M3 — Masse campione
 - RF-3.1 Codice, matricola, serie/cassetta, valore nominale, unità, classe OIML R111 (E1…M3), materiale, densità, stato.

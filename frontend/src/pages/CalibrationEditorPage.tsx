@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
   Alert, Autocomplete, Box, Button, Card, CardContent, CardHeader, Chip, Dialog, DialogActions, DialogContent,
-  DialogTitle, Grid2 as Grid, IconButton, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs,
+  DialogTitle, Grid2 as Grid, IconButton, InputAdornment, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs,
   TextField, Tooltip, Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
+import CloseIcon from "@mui/icons-material/Close";
 import CalculateIcon from "@mui/icons-material/Calculate";
 import SaveIcon from "@mui/icons-material/Save";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,9 +18,13 @@ import type { Calibration, Instrument, ReferenceMass, Report } from "@/api/types
 import { Can } from "@/auth/AuthContext";
 import StatusChip, { VerdictChip } from "@/components/StatusChip";
 
-interface RepRow { load: string; indications: string[] }
-interface PointRow { mass_ids: string[]; indication: string; zero_indication: string }
-interface TestsForm { repeatability: RepRow[]; ecc: { load: string; center: string; positions: Record<string, string> } | null; indication: PointRow[] }
+interface RepRow { mass_ids: string[]; legacy_load: string; indications: string[] }
+interface EccForm { mass_ids: string[]; legacy_load: string; positions: string[] }
+interface PointRow { mass_ids: string[]; indication: string }
+interface TestsForm { repeatability: RepRow[]; ecc: EccForm; indication: PointRow[] }
+
+const newRep = (): RepRow => ({ mass_ids: [], legacy_load: "", indications: ["", "", ""] });
+const newEcc = (): EccForm => ({ mass_ids: [], legacy_load: "", positions: ["", "", "", "", ""] });
 
 const n = (v: number | null | undefined, d = 6) => (v === null || v === undefined || typeof v !== "number" ? "—" : v.toFixed(d));
 const TO_KG: Record<string, number> = { mg: 1e-6, g: 1e-3, kg: 1, t: 1000 };
@@ -40,20 +45,62 @@ const req = (raw: string, label: string) => {
 };
 
 function fromCalibration(cal: Calibration): TestsForm {
-  const rep = cal.tests.filter((t) => t.test_type === "repeatability")
-    .map((t) => ({ load: String(Number(t.load)), indications: t.readings.map((r) => String(Number(r.indication))) }));
+  const num = (v: string | null | undefined) => (v === null || v === undefined ? "" : String(Number(v)));
+  const rep = cal.tests.filter((t) => t.test_type === "repeatability").map((t) => {
+    const mass_ids = t.readings[0]?.mass_ids ?? [];
+    return { mass_ids, legacy_load: mass_ids.length ? "" : num(t.load), indications: t.readings.map((r) => num(r.indication)) };
+  });
   const eccT = cal.tests.find((t) => t.test_type === "eccentricity");
   const ind = cal.tests.find((t) => t.test_type === "indication");
+  let ecc = newEcc();
+  if (eccT) {
+    const mass_ids = eccT.readings[0]?.mass_ids ?? [];
+    // eventuale lettura al centro (C) di tarature precedenti: diventa il primo punto di appoggio
+    const sorted = [...eccT.readings].sort((x, y) => (x.position === "C" ? -1 : y.position === "C" ? 1 : x.sequence - y.sequence));
+    ecc = { mass_ids, legacy_load: mass_ids.length ? "" : num(eccT.load), positions: sorted.map((r) => num(r.indication)) };
+  }
   return {
-    repeatability: rep.length ? rep : [{ load: "", indications: ["", "", "", "", ""] }],
-    ecc: eccT ? {
-      load: String(Number(eccT.load)),
-      center: String(Number(eccT.readings.find((r) => r.position === "C")?.indication ?? 0)),
-      positions: Object.fromEntries(eccT.readings.filter((r) => r.position !== "C").map((r) => [r.position!, String(Number(r.indication))])),
-    } : { load: "", center: "", positions: { "1": "", "2": "", "3": "", "4": "" } },
-    indication: ind?.readings.map((r) => ({ mass_ids: r.mass_ids ?? [], indication: String(Number(r.indication)), zero_indication: r.zero_indication ? String(Number(r.zero_indication)) : "" }))
-      ?? [{ mass_ids: [], indication: "", zero_indication: "" }],
+    repeatability: rep.length ? rep : [newRep()],
+    ecc,
+    indication: ind?.readings.length ? ind.readings.map((r) => ({ mass_ids: r.mass_ids ?? [], indication: num(r.indication) })) : [{ mass_ids: [], indication: "" }],
   };
+}
+
+/** Selezione multipla di masse campione: il carico è la somma dei nominali. */
+function MassPicker({ value, onChange, options, label, disabled, sum, unit, helperText, legacyLoad }: {
+  value: ReferenceMass[]; onChange: (ids: string[]) => void; options: ReferenceMass[]; label: string; disabled: boolean;
+  sum: (ms: ReferenceMass[]) => number; unit: string; helperText?: string; legacyLoad?: string;
+}) {
+  const total = +sum(value).toPrecision(12);
+  const fullLabel = (m: ReferenceMass) =>
+    `${m.code} — ${Number(m.nominal_value).toLocaleString("it-IT")} ${m.unit}, ${m.accuracy_class ?? "ND"}${m.set_code ? ` (${m.set_code})` : ""}`;
+  return (
+    <Autocomplete multiple sx={{ flex: 1, minWidth: 320 }} size="small" disabled={disabled} options={options}
+      value={value} getOptionLabel={fullLabel} isOptionEqualToValue={(a, b) => a.id === b.id}
+      disableCloseOnSelect filterSelectedOptions noOptionsText="Nessuna massa"
+      onChange={(_, v) => onChange(v.map((m) => m.id))}
+      renderTags={(v, getTagProps) => v.map((m, k) => {
+        const { key, ...tagProps } = getTagProps({ index: k });
+        return <Tooltip key={key} title={fullLabel(m)}><Chip size="small" {...tagProps} label={`${m.code} · ${Number(m.nominal_value).toLocaleString("it-IT")} ${m.unit}`} /></Tooltip>;
+      })}
+      renderInput={(params) => (
+        <TextField {...params} placeholder={value.length ? "Aggiungi massa…" : "Cerca massa (codice, nominale, pesiera)…"}
+          helperText={!value.length && legacyLoad ? `Carico registrato senza masse: ${legacyLoad} ${unit} — seleziona le masse` : helperText}
+          label={`${label} (Σ nominale ${total ? `${total.toLocaleString("it-IT")} ${unit}` : "—"})`} />
+      )} />
+  );
+}
+
+/** Campo lettura con pulsante di rimozione (letture di ripetibilità, punti di appoggio). */
+function ReadingField({ label, value, disabled, onChange, onRemove }: {
+  label: string; value: string; disabled: boolean; onChange: (v: string) => void; onRemove?: () => void;
+}) {
+  return (
+    <TextField label={label} size="small" sx={{ width: 120 }} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)}
+      slotProps={{ input: { endAdornment: onRemove && (
+        <InputAdornment position="end"><Tooltip title={`Rimuovi ${label}`}><IconButton size="small" edge="end" tabIndex={-1} onClick={onRemove}><CloseIcon sx={{ fontSize: 14 }} /></IconButton></Tooltip></InputAdornment>
+      ) } }} />
+  );
 }
 
 export default function CalibrationEditorPage() {
@@ -61,7 +108,7 @@ export default function CalibrationEditorPage() {
   const qc = useQueryClient();
   const { data: cal, refetch } = useEntity<Calibration>("calibrations", id);
   const { data: inst } = useEntity<Instrument>("instruments", cal?.instrument_id);
-  const { data: masses } = useList<ReferenceMass>("reference-masses", { limit: 500, status: "active" });
+  const { data: masses } = useList<ReferenceMass>("reference-masses", { limit: 2000, status: "active", order_by: "code" });
   const { data: reports } = useQuery({
     queryKey: ["reports", "list", { calibration_id: id }],
     queryFn: async () => (await api.get<{ items: Report[] }>("/reports", { params: { calibration_id: id } })).data.items,
@@ -80,8 +127,8 @@ export default function CalibrationEditorPage() {
 
   const editable = cal.status === "draft" || cal.status === "calculated";
   const unit = inst?.unit ?? "";
-  const massLabel = (m: ReferenceMass) =>
-    `${m.code} — ${Number(m.nominal_value).toLocaleString("it-IT")} ${m.unit}, ${m.accuracy_class ?? "ND"}${m.set_code ? ` (${m.set_code})` : ""}`;
+  const pick = (ids: string[]) => ids.map((id) => masses?.items.find((m) => m.id === id)).filter((m): m is ReferenceMass => !!m);
+  const sum = (ms: ReferenceMass[]) => ms.reduce((t, m) => t + inUnit(m), 0);
   const inUnit = (m: ReferenceMass) => Number(m.nominal_value) * (TO_KG[m.unit] ?? 1) / (TO_KG[unit] ?? 1);
   // masse più grandi in cima: per gli strumenti di grande portata si trovano subito
   const massOptions = [...(masses?.items ?? [])].sort((a, b) => inUnit(b) - inUnit(a) || a.code.localeCompare(b.code));
@@ -97,21 +144,29 @@ export default function CalibrationEditorPage() {
   };
 
   const saveTests = () => run(() => {
-    const repeatability = form.repeatability.filter((r) => r.load.trim()).map((r, i) => ({
-      load: req(r.load, `Ripetibilità ${i + 1} — carico`),
-      indications: r.indications.map((x, j) => parseNum(x, `Ripetibilità ${i + 1} — I${j + 1}`)).filter((x): x is string => x !== null),
-    }));
+    const loadOf = (mass_ids: string[], legacy: string, what: string) =>
+      (mass_ids.length ? { mass_ids } : legacy ? { load: req(legacy, `${what} — carico`) } : null);
+    const repeatability = form.repeatability.flatMap((r, i) => {
+      const what = `Ripetibilità, prova ${i + 1}`;
+      const indications = r.indications.map((x, j) => parseNum(x, `${what} — lettura ${j + 1}`)).filter((x): x is string => x !== null);
+      const load = loadOf(r.mass_ids, r.legacy_load, what);
+      if (!load && !indications.length) return [];  // riga vuota: ignorata
+      if (!load) throw new Error(`${what}: selezionare le masse del carico`);
+      if (indications.length < 2) throw new Error(`${what}: servono almeno 2 letture`);
+      return [{ ...load, indications }];
+    });
     let eccentricity = null;
-    if (form.ecc && form.ecc.load.trim()) {
-      const positions = Object.fromEntries(Object.entries(form.ecc.positions)
-        .map(([k, v]) => [k, parseNum(v, `Eccentricità — posizione ${k}`)] as const).filter(([, v]) => v !== null));
-      if (!Object.keys(positions).length) throw new Error("Eccentricità: inserire almeno una posizione periferica");
-      eccentricity = { load: req(form.ecc.load, "Eccentricità — carico"), center: req(form.ecc.center, "Eccentricità — centro (C)"), positions };
+    const positions = Object.fromEntries(form.ecc.positions
+      .map((v, k) => [String(k + 1), parseNum(v, `Eccentricità — appoggio ${k + 1}`)] as const).filter(([, v]) => v !== null));
+    const eccLoad = loadOf(form.ecc.mass_ids, form.ecc.legacy_load, "Eccentricità");
+    if (eccLoad || Object.keys(positions).length) {
+      if (!eccLoad) throw new Error("Eccentricità: selezionare le masse del carico");
+      if (!Object.keys(positions).length) throw new Error("Eccentricità: inserire almeno un punto di appoggio");
+      eccentricity = { ...eccLoad, positions };
     }
     const indication = form.indication.filter((p) => p.indication.trim() || p.mass_ids.length).map((p, i) => {
       if (!p.mass_ids.length) throw new Error(`Punto ${i + 1}: selezionare le masse campione`);
-      return { mass_ids: p.mass_ids, indication: req(p.indication, `Punto ${i + 1} — indicazione`),
-        zero_indication: parseNum(p.zero_indication, `Punto ${i + 1} — zero`) };
+      return { mass_ids: p.mass_ids, indication: req(p.indication, `Punto ${i + 1} — indicazione`), zero_indication: null };
     });
     return api.put(`/calibrations/${cal.id}/tests`, { version: cal.version, repeatability, eccentricity, indication });
   }, "Dati delle prove salvati");
@@ -119,6 +174,7 @@ export default function CalibrationEditorPage() {
   const action = (path: string, body: object, ok: string) => run(() => api.post(`/calibrations/${cal.id}/${path}`, { version: cal.version, ...body }), ok);
   const setRep = (i: number, r: RepRow) => setForm({ ...form, repeatability: form.repeatability.map((x, j) => (j === i ? r : x)) });
   const setPt = (i: number, p: PointRow) => setForm({ ...form, indication: form.indication.map((x, j) => (j === i ? p : x)) });
+  const setEcc = (e: EccForm) => setForm({ ...form, ecc: e });
   const res = cal.results;
 
   return (
@@ -166,63 +222,68 @@ export default function CalibrationEditorPage() {
       {tab === 0 && (
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, lg: 6 }}>
-            <Card>
-              <CardHeader title="Ripetibilità" subheader={`Indicazioni ripetute allo stesso carico (${unit})`}
-                action={editable && <IconButton onClick={() => setForm({ ...form, repeatability: [...form.repeatability, { load: "", indications: ["", "", "", "", ""] }] })}><AddIcon /></IconButton>} />
+            <Card sx={{ height: "100%" }}>
+              <CardHeader title="Ripetibilità" subheader={`Letture ripetute con lo stesso carico (${unit})`}
+                action={editable && <Tooltip title="Aggiungi una prova di ripetibilità"><Button size="small" startIcon={<AddIcon />}
+                  onClick={() => setForm({ ...form, repeatability: [...form.repeatability, newRep()] })}>Prova</Button></Tooltip>} />
               <CardContent>
                 {form.repeatability.map((r, i) => (
-                  <Stack key={i} direction="row" spacing={1} sx={{ mb: 1 }} alignItems="center">
-                    <TextField label="Carico" sx={{ width: 110, flexShrink: 0 }} disabled={!editable} value={r.load} onChange={(e) => setRep(i, { ...r, load: e.target.value })} />
-                    {r.indications.map((v, j) => (
-                      <TextField key={j} label={`I${j + 1}`} disabled={!editable} value={v}
-                        onChange={(e) => setRep(i, { ...r, indications: r.indications.map((x, k) => (k === j ? e.target.value : x)) })} />
-                    ))}
-                    {editable && <IconButton size="small" onClick={() => setRep(i, { ...r, indications: [...r.indications, ""] })}><AddIcon fontSize="small" /></IconButton>}
-                  </Stack>
+                  <Box key={i} sx={{ mb: 2, pb: 1.5, borderBottom: i < form.repeatability.length - 1 ? 1 : 0, borderColor: "divider" }}>
+                    <Stack direction="row" spacing={1} alignItems="flex-start">
+                      <MassPicker label={`Prova ${i + 1} — carico`} value={pick(r.mass_ids)} options={massOptions} disabled={!editable}
+                        sum={sum} unit={unit} legacyLoad={r.legacy_load} onChange={(ids) => setRep(i, { ...r, mass_ids: ids })} />
+                      {editable && <Tooltip title="Elimina prova"><IconButton size="small" sx={{ mt: 0.5 }}
+                        onClick={() => setForm({ ...form, repeatability: form.repeatability.filter((_, j) => j !== i) })}><DeleteIcon fontSize="small" /></IconButton></Tooltip>}
+                    </Stack>
+                    <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: "wrap", rowGap: 1 }} alignItems="center">
+                      {r.indications.map((v, j) => (
+                        <ReadingField key={j} label={`L${j + 1}`} value={v} disabled={!editable}
+                          onChange={(x) => setRep(i, { ...r, indications: r.indications.map((y, k) => (k === j ? x : y)) })}
+                          onRemove={editable && r.indications.length > 2 ? () => setRep(i, { ...r, indications: r.indications.filter((_, k) => k !== j) }) : undefined} />
+                      ))}
+                      {editable && <Tooltip title="Aggiungi lettura"><IconButton size="small" onClick={() => setRep(i, { ...r, indications: [...r.indications, ""] })}><AddIcon fontSize="small" /></IconButton></Tooltip>}
+                    </Stack>
+                  </Box>
                 ))}
+                {!form.repeatability.length && <Typography color="text.secondary">Nessuna prova di ripetibilità.</Typography>}
               </CardContent>
             </Card>
           </Grid>
           <Grid size={{ xs: 12, lg: 6 }}>
-            <Card>
-              <CardHeader title="Eccentricità" subheader="Centro (C) e posizioni periferiche" />
+            <Card sx={{ height: "100%" }}>
+              <CardHeader title="Eccentricità" subheader={`Indicazione in ogni punto di appoggio (${unit}); scostamenti rispetto al valore nominale`} />
               <CardContent>
-                {form.ecc && (
-                  <Stack direction="row" spacing={1}>
-                    <TextField label="Carico" disabled={!editable} value={form.ecc.load} onChange={(e) => setForm({ ...form, ecc: { ...form.ecc!, load: e.target.value } })} />
-                    <TextField label="C" disabled={!editable} value={form.ecc.center} onChange={(e) => setForm({ ...form, ecc: { ...form.ecc!, center: e.target.value } })} />
-                    {Object.entries(form.ecc.positions).map(([p, v]) => (
-                      <TextField key={p} label={`Pos. ${p}`} disabled={!editable} value={v}
-                        onChange={(e) => setForm({ ...form, ecc: { ...form.ecc!, positions: { ...form.ecc!.positions, [p]: e.target.value } } })} />
-                    ))}
-                  </Stack>
-                )}
+                <MassPicker label="Carico" value={pick(form.ecc.mass_ids)} options={massOptions} disabled={!editable}
+                  sum={sum} unit={unit} legacyLoad={form.ecc.legacy_load} onChange={(ids) => setEcc({ ...form.ecc, mass_ids: ids })} />
+                <Stack direction="row" spacing={1} sx={{ mt: 1.5, flexWrap: "wrap", rowGap: 1 }} alignItems="center">
+                  {form.ecc.positions.map((v, k) => (
+                    <ReadingField key={k} label={`Appoggio ${k + 1}`} value={v} disabled={!editable}
+                      onChange={(x) => setEcc({ ...form.ecc, positions: form.ecc.positions.map((y, j) => (j === k ? x : y)) })}
+                      onRemove={editable && form.ecc.positions.length > 1 ? () => setEcc({ ...form.ecc, positions: form.ecc.positions.filter((_, j) => j !== k) }) : undefined} />
+                  ))}
+                  {editable && <Tooltip title="Aggiungi punto di appoggio"><IconButton size="small" onClick={() => setEcc({ ...form.ecc, positions: [...form.ecc.positions, ""] })}><AddIcon fontSize="small" /></IconButton></Tooltip>}
+                </Stack>
               </CardContent>
             </Card>
           </Grid>
           <Grid size={12}>
             <Card>
               <CardHeader title="Errori di indicazione / linearità" subheader="Masse campione applicate e indicazione letta"
-                action={editable && <Tooltip title="Aggiungi un punto di prova"><Button size="small" startIcon={<AddIcon />} onClick={() => setForm({ ...form, indication: [...form.indication, { mass_ids: [], indication: "", zero_indication: "" }] })}>Punto</Button></Tooltip>} />
+                action={editable && <Tooltip title="Aggiungi un punto di prova"><Button size="small" startIcon={<AddIcon />} onClick={() => setForm({ ...form, indication: [...form.indication, { mass_ids: [], indication: "" }] })}>Punto</Button></Tooltip>} />
               <CardContent>
                 {form.indication.map((p, i) => {
-                  const selected = masses?.items.filter((m) => p.mass_ids.includes(m.id)) ?? [];
-                  const nominal = +selected.reduce((s, m) => s + inUnit(m), 0).toPrecision(12);
+                  const selected = pick(p.mass_ids);
+                  const nominal = +sum(selected).toPrecision(12);
                   return (
                     <Stack key={i} direction="row" spacing={1} sx={{ mb: 1.5 }} alignItems="flex-start">
-                      <Autocomplete multiple sx={{ flex: 1, minWidth: 320 }} size="small" disabled={!editable} options={massOptions}
-                        value={selected} getOptionLabel={massLabel} isOptionEqualToValue={(a, b) => a.id === b.id}
-                        disableCloseOnSelect filterSelectedOptions noOptionsText="Nessuna massa"
-                        renderTags={(value, getTagProps) => value.map((m, k) => {
-                          const { key, ...tagProps } = getTagProps({ index: k });
-                          return <Tooltip key={key} title={massLabel(m)}><Chip size="small" {...tagProps} label={`${m.code} · ${Number(m.nominal_value).toLocaleString("it-IT")} ${m.unit}`} /></Tooltip>;
-                        })}
-                        onChange={(_, v) => setPt(i, { ...p, mass_ids: v.map((m) => m.id) })}
-                        renderInput={(params) => <TextField {...params} placeholder={selected.length ? "Aggiungi massa…" : "Cerca massa (codice, nominale, pesiera)…"}
-                          helperText={i === 0 ? "Più masse nello stesso punto: selezionale tutte in questo campo" : undefined} label={`Punto ${i + 1} — masse (Σ nominale ${nominal ? `${nominal.toLocaleString("it-IT")} ${unit}` : "—"})`} />} />
-                      <TextField label="Zero" sx={{ width: 100, flexShrink: 0 }} disabled={!editable} value={p.zero_indication} onChange={(e) => setPt(i, { ...p, zero_indication: e.target.value })} />
-                      <TextField label="Indicazione" sx={{ width: 140, flexShrink: 0 }} disabled={!editable} value={p.indication} onChange={(e) => setPt(i, { ...p, indication: e.target.value })} />
-                      {editable && <IconButton size="small" onClick={() => setForm({ ...form, indication: form.indication.filter((_, j) => j !== i) })}><DeleteIcon fontSize="small" /></IconButton>}
+                      <MassPicker label={`Punto ${i + 1} — masse`} value={selected} options={massOptions} disabled={!editable}
+                        sum={sum} unit={unit} helperText={i === 0 ? "Più masse nello stesso punto: selezionale tutte in questo campo" : undefined}
+                        onChange={(ids) => setPt(i, { ...p, mass_ids: ids })} />
+                      <TextField label={`Valore nominale (${unit})`} size="small" sx={{ width: 170, flexShrink: 0 }} disabled
+                        value={nominal ? nominal.toLocaleString("it-IT") : ""} />
+                      <TextField label={`Indicazione (${unit})`} size="small" sx={{ width: 150, flexShrink: 0 }} disabled={!editable} value={p.indication}
+                        onChange={(e) => setPt(i, { ...p, indication: e.target.value })} />
+                      {editable && <IconButton size="small" sx={{ mt: 0.5 }} onClick={() => setForm({ ...form, indication: form.indication.filter((_, j) => j !== i) })}><DeleteIcon fontSize="small" /></IconButton>}
                     </Stack>
                   );
                 })}

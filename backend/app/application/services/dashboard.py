@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.infrastructure.db.models import Calibration, CalibrationReport, Instrument, Intervention
+from app.infrastructure.db.models import Calibration, CalibrationReport, Intervention
 
 from .deadlines import DeadlineService
 
@@ -30,9 +30,6 @@ class DashboardService:
             Calibration.deleted_at.is_(None)))
         revisions_ytd = count(select(func.count()).select_from(CalibrationReport).where(
             CalibrationReport.issued_at >= year_start, CalibrationReport.revision > 0))
-        overdue = count(select(func.count()).select_from(Instrument).where(
-            Instrument.deleted_at.is_(None), Instrument.status == "active",
-            Instrument.next_calibration_date < today))
         planned = self.s.scalars(
             select(Intervention).where(Intervention.deleted_at.is_(None),
                                        Intervention.status.in_(("planned", "in_progress")),
@@ -53,7 +50,6 @@ class DashboardService:
                 "calibrations_approved_ytd": done_ytd,
                 "non_conformity_rate_ytd": round(fails_ytd / done_ytd, 4) if done_ytd else 0.0,
                 "report_revisions_ytd": revisions_ytd,
-                "instruments_overdue": overdue,
             },
             "calibrations_by_status": cal_by_status,
             "deadlines": [d.dict() for d in DeadlineService(self.s).upcoming(days=30)][:50],

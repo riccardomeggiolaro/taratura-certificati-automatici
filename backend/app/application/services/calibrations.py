@@ -91,7 +91,7 @@ class CalibrationService(CrudService[Calibration]):
         if tech is None or not tech.is_active:
             raise BusinessRuleError("Tecnico inesistente o non attivo")
         if not TechnicianService.is_authorized(tech, "calibrate", data.calibration_date, inst.accuracy_class,
-                                               inst.instrument_type, inst.max_capacity):
+                                               inst.instrument_type, convert(inst.max_capacity, inst.unit, "kg")):
             raise BusinessRuleError(
                 f"{tech.full_name} non è autorizzato alla taratura di questo strumento alla data indicata",
                 code="technician_not_authorized")
@@ -117,28 +117,52 @@ class CalibrationService(CrudService[Calibration]):
         self.repo._check_version(cal, data.version)
         cal.tests.clear()
         self.s.flush()
+        inst_unit = cal.instrument.unit
+        certs: dict[uuid.UUID, uuid.UUID] = {}
+
+        def cert_for(mid: uuid.UUID) -> uuid.UUID:
+            if mid not in certs:
+                certs[mid] = self.masses.certificate_valid_on(mid, cal.calibration_date).id
+            return certs[mid]
+
+        def attach(r: CalibrationReading, mass_ids: list[uuid.UUID]) -> CalibrationReading:
+            for mid in dict.fromkeys(mass_ids):
+                r.masses.append(CalibrationReadingMass(mass_id=mid, certificate_id=cert_for(mid)))
+            return r
+
+        def load_of(mass_ids: list[uuid.UUID], load: Decimal | None) -> Decimal:
+            if not mass_ids:
+                return load  # type: ignore[return-value]
+            total = Decimal(0)
+            for mid in mass_ids:
+                m = self.s.get(ReferenceMass, mid)
+                if m is None or m.deleted_at:
+                    raise NotFoundError("Massa campione non trovata")
+                total += convert(m.nominal_value, m.unit, inst_unit)
+            return total
+
         seq = 0
         for rep in data.repeatability:
-            t = CalibrationTest(test_type="repeatability", sequence=seq, load=rep.load)
-            t.readings = [CalibrationReading(sequence=i, indication=v) for i, v in enumerate(rep.indications)]
+            t = CalibrationTest(test_type="repeatability", sequence=seq, load=load_of(rep.mass_ids, rep.load))
+            t.readings = [attach(CalibrationReading(sequence=i, indication=v), rep.mass_ids)
+                          for i, v in enumerate(rep.indications)]
             cal.tests.append(t)
             seq += 1
         if data.eccentricity:
             e = data.eccentricity
-            t = CalibrationTest(test_type="eccentricity", sequence=seq, load=e.load)
-            t.readings = [CalibrationReading(sequence=0, position="C", indication=e.center)] + [
-                CalibrationReading(sequence=i + 1, position=pos, indication=v)
-                for i, (pos, v) in enumerate(e.positions.items())
-            ]
+            t = CalibrationTest(test_type="eccentricity", sequence=seq, load=load_of(e.mass_ids, e.load))
+            readings = []
+            if e.center is not None:
+                readings.append(CalibrationReading(sequence=0, position="C", indication=e.center))
+            readings += [CalibrationReading(sequence=i + 1, position=pos, indication=v)
+                         for i, (pos, v) in enumerate(e.positions.items())]
+            t.readings = [attach(r, e.mass_ids) for r in readings]
             cal.tests.append(t)
             seq += 1
         t = CalibrationTest(test_type="indication", sequence=seq)
         for i, pt in enumerate(data.indication):
             r = CalibrationReading(sequence=i, indication=pt.indication, zero_indication=pt.zero_indication)
-            for mid in pt.mass_ids:
-                cert = self.masses.certificate_valid_on(mid, cal.calibration_date)
-                r.masses.append(CalibrationReadingMass(mass_id=mid, certificate_id=cert.id))
-            t.readings.append(r)
+            t.readings.append(attach(r, pt.mass_ids))
         cal.tests.append(t)
         cal.status, cal.results, cal.overall_passed = "draft", None, None
         self.repo._flush()
@@ -155,7 +179,7 @@ class CalibrationService(CrudService[Calibration]):
 
         spec = InstrumentSpec(
             max_capacity=float(inst.max_capacity), d=float(inst.division_d),
-            e=float(inst.verification_e) if inst.verification_e else None,
+            e=None,  # divisione unica: e = d
             min_capacity=float(inst.min_capacity or 0), accuracy_class=inst.accuracy_class, unit=inst.unit,
             ranges=tuple(
                 (float(convert(Decimal(r["max_capacity"]), r.get("unit", inst.unit), inst.unit)),
@@ -171,8 +195,8 @@ class CalibrationService(CrudService[Calibration]):
             if t.test_type == "repeatability":
                 reps.append(RepeatabilityInput(float(t.load), [float(r.indication) for r in t.readings]))
             elif t.test_type == "eccentricity":
-                center = next(r for r in t.readings if r.position == "C")
-                ecc = EccentricityInput(float(t.load), float(center.indication),
+                center = next((r for r in t.readings if r.position == "C"), None)
+                ecc = EccentricityInput(float(t.load), float(center.indication) if center else None,
                                         {r.position: float(r.indication) for r in t.readings if r.position != "C"})
             else:
                 for r in t.readings:

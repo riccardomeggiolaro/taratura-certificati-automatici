@@ -9,7 +9,9 @@ import { useEntity, useList } from "@/api/hooks";
 export interface FieldDef {
   name: string;
   label: string;
-  type?: "text" | "number" | "date" | "select" | "bool" | "textarea" | "email" | "ref";
+  type?: "text" | "number" | "date" | "select" | "multiselect" | "bool" | "textarea" | "email" | "ref";
+  /** Mostra una casella «Tutte»: se spuntata il valore è ALL e il campo è disabilitato. */
+  allLabel?: string;
   /** Per type="ref": risorsa API e funzione etichetta. */
   ref?: { resource: string; label: (row: Record<string, unknown>) => string };
   options?: { value: string; label: string }[];
@@ -28,6 +30,8 @@ interface Props {
   onClose: () => void;
   onSubmit: (values: Record<string, unknown>) => Promise<unknown>;
 }
+
+export const ALL = "ALL";
 
 /** Form generico guidato da metadati: evita codice ripetitivo per ogni anagrafica. */
 export default function FormDialog({ open, title, fields, initial, editing, onClose, onSubmit }: Props) {
@@ -71,11 +75,22 @@ export default function FormDialog({ open, title, fields, initial, editing, onCl
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <Grid container spacing={2}>
           {fields.map((f) => {
-            const disabled = editing && f.createOnly;
-            const v = values[f.name];
+            const all = !!f.allLabel && values[f.name] === ALL;
+            const disabled = (editing && f.createOnly) || all;
+            const v = all ? undefined : values[f.name];
             return (
               <Grid key={f.name} size={{ xs: 12, md: f.width ?? 6 }}>
-                {f.type === "ref" && f.ref ? (
+                {f.allLabel && (
+                  <FormControlLabel sx={{ mb: 0.5 }} label={f.allLabel}
+                    control={<Checkbox size="small" checked={all} onChange={(e) => set(f.name, e.target.checked ? ALL : f.type === "multiselect" ? [] : "")} />} />
+                )}
+                {f.type === "multiselect" ? (
+                  <Autocomplete multiple disableCloseOnSelect disabled={!!disabled} options={f.options ?? []}
+                    value={(f.options ?? []).filter((o) => Array.isArray(v) && v.includes(o.value))}
+                    getOptionLabel={(o) => o.label} isOptionEqualToValue={(a, b) => a.value === b.value}
+                    onChange={(_, sel) => set(f.name, sel.map((o) => o.value))}
+                    renderInput={(params) => <TextField {...params} label={f.label} required={f.required && !all} />} />
+                ) : f.type === "ref" && f.ref ? (
                   <RefField field={f} value={(v as string) ?? ""} disabled={!!disabled} onChange={(x) => set(f.name, x)} />
                 ) : f.type === "bool" ? (
                   <FormControlLabel label={f.label} control={<Checkbox checked={!!v} onChange={(e) => set(f.name, e.target.checked)} />} />

@@ -55,7 +55,7 @@ export interface ReferenceMass extends Entity {
 export interface Technician extends Entity {
   first_name: string; last_name: string; employee_code?: string | null; email?: string | null; is_active: boolean;
   qualifications: { id: UUID; kind: string; name: string; expires_on?: string | null }[];
-  authorizations: { id: UUID; activity: string; accuracy_classes?: string | null; valid_from: string; valid_to?: string | null; revoked: boolean }[];
+  authorizations: { id: UUID; activity: string; accuracy_classes?: string | null; max_capacity_limit?: string | null; valid_from: string; valid_to?: string | null; revoked: boolean }[];
 }
 
 export interface Intervention extends Entity {

@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
 from sqlalchemy import select, update
 
@@ -36,6 +37,8 @@ from app.infrastructure.db.models import (
 from app.infrastructure.repositories.sequences import SequenceRepository
 
 from .crud import CrudService
+
+_TO_KG = {"mg": Decimal("0.000001"), "g": Decimal("0.001"), "kg": Decimal(1), "t": Decimal(1000)}
 
 
 class CustomerService(CrudService[Customer]):
@@ -84,8 +87,15 @@ class InstrumentService(CrudService[Instrument]):
         if not payload.get("customer_id"):
             raise BusinessRuleError("Indicare la sede (o il cliente) dello strumento")
 
+    @staticmethod
+    def _single_division(payload: dict) -> None:
+        # divisione unica: e coincide con d (il motore usa d quando e è assente)
+        if "division_d" in payload or "verification_e" in payload:
+            payload["verification_e"] = None
+
     def create(self, data: InstrumentCreate) -> Instrument:
         payload = data.model_dump()
+        self._single_division(payload)
         self._resolve_customer(payload)
         return self._guard(lambda: self.repo.add(Instrument(**payload)))
 
@@ -93,6 +103,7 @@ class InstrumentService(CrudService[Instrument]):
         obj = self.repo.get(id_)
         payload = data.model_dump(exclude_unset=True)
         version = payload.pop("version", None)
+        self._single_division(payload)
         if payload.get("site_id"):
             payload["customer_id"] = None
             self._resolve_customer(payload)
@@ -152,7 +163,8 @@ class TechnicianService(CrudService[Technician]):
 
     def add_authorization(self, technician_id: uuid.UUID, data: AuthorizationIn) -> TechnicianAuthorization:
         tech = self.repo.get(technician_id)
-        a = TechnicianAuthorization(technician_id=tech.id, revoked=False, **data.model_dump())
+        # la portata massima autorizzata è sempre espressa in kg
+        a = TechnicianAuthorization(technician_id=tech.id, revoked=False, **{**data.model_dump(), "unit": "kg"})
         self.repo.session.add(a)
         self.repo.session.flush()
         self.repo.session.expire(tech, ["authorizations"])
@@ -170,7 +182,11 @@ class TechnicianService(CrudService[Technician]):
                 continue
             if a.accuracy_classes and accuracy_class and accuracy_class not in a.accuracy_classes.split(","):
                 continue
-            if a.max_capacity_limit is not None and max_capacity is not None and max_capacity > a.max_capacity_limit:
+            # max_capacity in kg; limiti storici con altra unità vengono convertiti
+            limit = a.max_capacity_limit
+            if limit is not None and a.unit and a.unit != "kg":
+                limit = limit * _TO_KG.get(a.unit, 1)
+            if limit is not None and max_capacity is not None and max_capacity > limit:
                 continue
             return True
         return False

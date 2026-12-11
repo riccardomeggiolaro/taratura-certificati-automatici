@@ -19,7 +19,6 @@ const KPI: { key: string; label: string; fmt?: (v: number) => string; warn?: (v:
   { key: "calibrations_open", label: "Tarature aperte" },
   { key: "calibrations_to_review", label: "Da riesaminare", warn: (v) => v > 0 },
   { key: "calibrations_to_approve", label: "Da approvare", warn: (v) => v > 0 },
-  { key: "instruments_overdue", label: "Strumenti scaduti", warn: (v) => v > 0 },
   { key: "certificates_issued_ytd", label: "Certificati emessi (anno)" },
   { key: "non_conformity_rate_ytd", label: "Tasso non conformità", fmt: (v) => `${(v * 100).toFixed(1)} %` },
   { key: "report_revisions_ytd", label: "Revisioni certificati (anno)" },

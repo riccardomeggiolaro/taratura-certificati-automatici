@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.infrastructure.db.models import (
     CustomerContact,
-    Instrument,
     NotificationLog,
     ReferenceMass,
     ReferenceMassCertificate,
@@ -25,7 +24,7 @@ log = logging.getLogger(__name__)
 
 @dataclass
 class Deadline:
-    kind: str  # instrument_calibration | mass_certificate | technician_qualification | technician_authorization
+    kind: str  # mass_certificate | technician_qualification | technician_authorization
     entity_id: str
     due_date: date
     days_left: int
@@ -49,17 +48,6 @@ class DeadlineService:
         def want(k: str) -> bool:
             return kinds is None or k in kinds
 
-        if want("instrument_calibration"):
-            q = select(Instrument).where(Instrument.deleted_at.is_(None), Instrument.status == "active",
-                                         Instrument.next_calibration_date.is_not(None),
-                                         Instrument.next_calibration_date <= limit)
-            if not include_overdue:
-                q = q.where(Instrument.next_calibration_date >= today)
-            for i in self.s.scalars(q):
-                out.append(Deadline("instrument_calibration", str(i.id), i.next_calibration_date,
-                                    (i.next_calibration_date - today).days,
-                                    " ".join(filter(None, (i.manufacturer, i.model, f"s/n {i.serial_number}" if i.serial_number else None))),
-                                    str(i.customer_id), i.customer_name))
         if want("mass_certificate"):
             q = (select(ReferenceMassCertificate, ReferenceMass)
                  .join(ReferenceMass, ReferenceMass.id == ReferenceMassCertificate.mass_id)
