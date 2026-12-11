@@ -908,5 +908,284 @@ ALTER TABLE reference_mass_certificates ADD COLUMN certificate_type VARCHAR(50);
 
 UPDATE alembic_version SET version_num='0003' WHERE alembic_version.version_num = '0002';
 
+-- Running upgrade 0003 -> 0004
+
+DROP INDEX IF EXISTS ix_customers_search;
+
+ALTER TABLE customers DROP COLUMN IF EXISTS search_vector;
+
+DROP INDEX IF EXISTS ix_instruments_search;
+
+ALTER TABLE instruments DROP COLUMN IF EXISTS search_vector;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customers' AND column_name = 'website') THEN
+        ALTER TABLE customers ADD COLUMN website VARCHAR(255);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'customers' AND column_name = 'website'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 255) THEN
+        ALTER TABLE customers ALTER COLUMN website TYPE VARCHAR(255);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customers' AND column_name = 'vat_number') THEN
+        ALTER TABLE customers ADD COLUMN vat_number VARCHAR(50);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'customers' AND column_name = 'vat_number'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 50) THEN
+        ALTER TABLE customers ALTER COLUMN vat_number TYPE VARCHAR(50);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'code') THEN
+        ALTER TABLE customer_sites ADD COLUMN code VARCHAR(30);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'code'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 30) THEN
+        ALTER TABLE customer_sites ALTER COLUMN code TYPE VARCHAR(30);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'site_type') THEN
+        ALTER TABLE customer_sites ADD COLUMN site_type VARCHAR(1);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'site_type'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 1) THEN
+        ALTER TABLE customer_sites ALTER COLUMN site_type TYPE VARCHAR(1);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'name') THEN
+        ALTER TABLE customer_sites ADD COLUMN name VARCHAR(255);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'name'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 255) THEN
+        ALTER TABLE customer_sites ALTER COLUMN name TYPE VARCHAR(255);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'province') THEN
+        ALTER TABLE customer_sites ADD COLUMN province VARCHAR(20);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'province'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 20) THEN
+        ALTER TABLE customer_sites ALTER COLUMN province TYPE VARCHAR(20);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'vat_number') THEN
+        ALTER TABLE customer_sites ADD COLUMN vat_number VARCHAR(50);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'vat_number'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 50) THEN
+        ALTER TABLE customer_sites ALTER COLUMN vat_number TYPE VARCHAR(50);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'phone') THEN
+        ALTER TABLE customer_sites ADD COLUMN phone VARCHAR(100);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'phone'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 100) THEN
+        ALTER TABLE customer_sites ALTER COLUMN phone TYPE VARCHAR(100);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'fax') THEN
+        ALTER TABLE customer_sites ADD COLUMN fax VARCHAR(50);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'fax'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 50) THEN
+        ALTER TABLE customer_sites ALTER COLUMN fax TYPE VARCHAR(50);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'email') THEN
+        ALTER TABLE customer_sites ADD COLUMN email VARCHAR(255);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'email'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 255) THEN
+        ALTER TABLE customer_sites ALTER COLUMN email TYPE VARCHAR(255);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'manager') THEN
+        ALTER TABLE customer_sites ADD COLUMN manager VARCHAR(150);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'manager'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 150) THEN
+        ALTER TABLE customer_sites ALTER COLUMN manager TYPE VARCHAR(150);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'customer_sites' AND column_name = 'notes') THEN
+        ALTER TABLE customer_sites ADD COLUMN notes TEXT;
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'instruments' AND column_name = 'description') THEN
+        ALTER TABLE instruments ADD COLUMN description VARCHAR(255);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'instruments' AND column_name = 'description'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 255) THEN
+        ALTER TABLE instruments ALTER COLUMN description TYPE VARCHAR(255);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                     WHERE table_schema = 'public' AND table_name = 'reference_mass_certificates' AND column_name = 'certificate_type') THEN
+        ALTER TABLE reference_mass_certificates ADD COLUMN certificate_type VARCHAR(50);
+      ELSIF EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'reference_mass_certificates' AND column_name = 'certificate_type'
+                      AND character_maximum_length IS NOT NULL AND character_maximum_length < 50) THEN
+        ALTER TABLE reference_mass_certificates ALTER COLUMN certificate_type TYPE VARCHAR(50);
+      END IF;
+    END $$;;
+
+ALTER TABLE instruments ALTER COLUMN serial_number DROP NOT NULL;
+
+ALTER TABLE instruments ALTER COLUMN manufacturer DROP NOT NULL;
+
+ALTER TABLE instruments DROP CONSTRAINT IF EXISTS uq_instruments_manufacturer_serial;
+
+CREATE INDEX IF NOT EXISTS ix_instruments_serial_number ON instruments (serial_number);
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_index i
+        JOIN pg_class t ON t.oid = i.indrelid AND t.relname = 'customer_sites'
+        JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(i.indkey) AND a.attname = 'code'
+        WHERE i.indisunique AND i.indnatts = 1) THEN
+        ALTER TABLE customer_sites ADD CONSTRAINT uq_customer_sites_code UNIQUE (code);
+      END IF;
+    END $$;;
+
+DO $$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_customer_sites_site_type') THEN
+        ALTER TABLE customer_sites ADD CONSTRAINT ck_customer_sites_site_type CHECK (site_type IN ('L','S') OR site_type IS NULL);
+      END IF;
+    END $$;;
+
+ALTER TABLE reference_masses ALTER COLUMN accuracy_class DROP NOT NULL;
+
+ALTER TABLE reference_masses DROP CONSTRAINT IF EXISTS ck_reference_masses_class;
+
+ALTER TABLE reference_masses ADD CONSTRAINT ck_reference_masses_class CHECK (accuracy_class IN ('E1','E2','F1','F2','M1','M12','M2','M23','M3') OR accuracy_class IS NULL);
+
+DO $$
+        DECLARE c record;
+        BEGIN
+          FOR c IN SELECT column_name FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'customers' AND is_nullable = 'NO'
+                     AND column_default IS NULL AND is_generated = 'NEVER' AND column_name NOT IN ('business_name', 'code', 'created_at', 'created_by', 'custom_fields', 'deleted_at', 'email', 'id', 'is_active', 'notes', 'pec', 'phone', 'search_vector', 'tax_code', 'updated_at', 'updated_by', 'vat_number', 'version', 'website')
+          LOOP
+            EXECUTE format('ALTER TABLE customers ALTER COLUMN %%I DROP NOT NULL', c.column_name);
+          END LOOP;
+        END $$;;
+
+DO $$
+        DECLARE c record;
+        BEGIN
+          FOR c IN SELECT column_name FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'customer_sites' AND is_nullable = 'NO'
+                     AND column_default IS NULL AND is_generated = 'NEVER' AND column_name NOT IN ('address', 'city', 'code', 'country', 'created_at', 'created_by', 'customer_id', 'deleted_at', 'email', 'fax', 'id', 'is_main', 'manager', 'name', 'notes', 'phone', 'province', 'site_type', 'updated_at', 'updated_by', 'vat_number', 'version', 'zip_code')
+          LOOP
+            EXECUTE format('ALTER TABLE customer_sites ALTER COLUMN %%I DROP NOT NULL', c.column_name);
+          END LOOP;
+        END $$;;
+
+DO $$
+        DECLARE c record;
+        BEGIN
+          FOR c IN SELECT column_name FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'instruments' AND is_nullable = 'NO'
+                     AND column_default IS NULL AND is_generated = 'NEVER' AND column_name NOT IN ('accuracy_class', 'calibration_interval_months', 'created_at', 'created_by', 'custom_fields', 'customer_id', 'deleted_at', 'description', 'division_d', 'id', 'instrument_type', 'internal_code', 'last_calibration_date', 'location', 'manufacturer', 'max_capacity', 'min_capacity', 'model', 'next_calibration_date', 'notes', 'ranges', 'search_vector', 'serial_number', 'site_id', 'status', 'unit', 'updated_at', 'updated_by', 'verification_e', 'version')
+          LOOP
+            EXECUTE format('ALTER TABLE instruments ALTER COLUMN %%I DROP NOT NULL', c.column_name);
+          END LOOP;
+        END $$;;
+
+DO $$
+        DECLARE c record;
+        BEGIN
+          FOR c IN SELECT column_name FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'reference_masses' AND is_nullable = 'NO'
+                     AND column_default IS NULL AND is_generated = 'NEVER' AND column_name NOT IN ('accuracy_class', 'code', 'created_at', 'created_by', 'deleted_at', 'density_kg_m3', 'id', 'material', 'nominal_value', 'notes', 'serial_number', 'set_code', 'status', 'unit', 'updated_at', 'updated_by', 'version')
+          LOOP
+            EXECUTE format('ALTER TABLE reference_masses ALTER COLUMN %%I DROP NOT NULL', c.column_name);
+          END LOOP;
+        END $$;;
+
+DO $$
+        DECLARE c record;
+        BEGIN
+          FOR c IN SELECT column_name FROM information_schema.columns
+                   WHERE table_schema = 'public' AND table_name = 'reference_mass_certificates' AND is_nullable = 'NO'
+                     AND column_default IS NULL AND is_generated = 'NEVER' AND column_name NOT IN ('accreditation_number', 'attachment_id', 'certificate_number', 'certificate_type', 'conventional_mass_correction', 'coverage_factor', 'created_at', 'created_by', 'deleted_at', 'expanded_uncertainty', 'expiry_date', 'id', 'is_current', 'issue_date', 'issuer', 'mass_id', 'updated_at', 'updated_by', 'version')
+          LOOP
+            EXECUTE format('ALTER TABLE reference_mass_certificates ALTER COLUMN %%I DROP NOT NULL', c.column_name);
+          END LOOP;
+        END $$;;
+
+DROP INDEX IF EXISTS ix_customers_search;
+
+ALTER TABLE customers DROP COLUMN IF EXISTS search_vector;
+
+ALTER TABLE customers ADD COLUMN search_vector TSVECTOR GENERATED ALWAYS AS (to_tsvector('italian', coalesce(code,'') || ' ' || coalesce(business_name,'') || ' ' || coalesce(vat_number,'') || ' ' || coalesce(notes,''))) STORED;
+
+CREATE INDEX ix_customers_search ON customers USING gin (search_vector);
+
+DROP INDEX IF EXISTS ix_instruments_search;
+
+ALTER TABLE instruments DROP COLUMN IF EXISTS search_vector;
+
+ALTER TABLE instruments ADD COLUMN search_vector TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', coalesce(serial_number,'') || ' ' || coalesce(manufacturer,'') || ' ' || coalesce(model,'') || ' ' || coalesce(internal_code,'') || ' ' || coalesce(location,'') || ' ' || coalesce(description,''))) STORED;
+
+CREATE INDEX ix_instruments_search ON instruments USING gin (search_vector);
+
+UPDATE alembic_version SET version_num='0004' WHERE alembic_version.version_num = '0003';
+
 COMMIT;
 
