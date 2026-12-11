@@ -298,3 +298,38 @@ def test_builtin_template_follows_program_file(client):
     finally:
         s.rollback()
         s.close()
+
+
+def test_search_and_column_filters(client):
+    """Ricerca a più parole (anche parziali, anche su cliente/sede) e filtri di colonna lato server."""
+    admin = login(client, "admin", "AdminPassword1!")
+    r = client.post("/api/v1/customers", headers=admin, json={
+        "code": "CLI-S1", "business_name": "Chimica Ricerca Spa",
+        "sites": [{"name": "Stabilimento Nord", "city": "Povegliano", "code": "SED-S1"}]})
+    assert r.status_code == 201, r.text
+    site = r.json()["sites"][0]["id"]
+    for sn, model in (("ZX-241871C", "SW22"), ("ZX-99", "KD3590")):
+        r = client.post("/api/v1/instruments", headers=admin, json={
+            "site_id": site, "serial_number": sn, "manufacturer": "Odeca", "model": model,
+            "max_capacity": "3000", "division_d": "1", "accuracy_class": "III", "unit": "kg"})
+        assert r.status_code == 201, r.text
+
+    def total(**p):
+        r = client.get("/api/v1/instruments", headers=admin, params=p)
+        assert r.status_code == 200, r.text
+        return r.json()["total"]
+
+    assert total(q="ricerca sw22") == 1            # parola del cliente + modello
+    assert total(q="odeca 2418") == 1               # matricola parziale
+    assert total(q="SED-S1") == 2                   # codice sede
+    assert total(q="chimica ricerca odeca") == 2
+    assert total(filter_field="customer_name", filter_op="contains", filter_value="ricerca") == 2
+    assert total(filter_field="model", filter_op="startsWith", filter_value="kd", q="ricerca") == 1
+    assert total(filter_field="site_code", filter_op="equals", filter_value="sed-s1") == 2
+    items = client.get("/api/v1/instruments", headers=admin,
+                       params={"q": "ricerca", "order_by": "-serial_number"}).json()["items"]
+    assert [i["serial_number"] for i in items] == ["ZX-99", "ZX-241871C"]
+    bad = client.get("/api/v1/instruments", headers=admin, params={"filter_field": "nope", "filter_value": "x"})
+    assert bad.status_code == 422
+    g = client.get("/api/v1/search", headers=admin, params={"q": "ricerca sw22"}).json()
+    assert len(g["instruments"]) == 1 and "Chimica Ricerca" in g["instruments"][0]["label"]

@@ -13,7 +13,7 @@ export interface FieldDef {
   /** Mostra una casella «Tutte»: se spuntata il valore è ALL e il campo è disabilitato. */
   allLabel?: string;
   /** Per type="ref": risorsa API e funzione etichetta. */
-  ref?: { resource: string; label: (row: Record<string, unknown>) => string };
+  ref?: { resource: string; label: (row: Record<string, unknown>) => string; orderBy?: string };
   options?: { value: string; label: string }[];
   required?: boolean;
   /** Campo modificabile solo in creazione (es. codici, matricola). */
@@ -127,7 +127,7 @@ function RefField({ field, value, disabled, onChange }: {
   const [input, setInput] = useState("");
   const [q, setQ] = useState("");
   useEffect(() => { const t = setTimeout(() => setQ(input), 300); return () => clearTimeout(t); }, [input]);
-  const { data } = useList<Record<string, unknown>>(field.ref!.resource, { limit: 50, q: q || undefined });
+  const { data, isFetching } = useList<Record<string, unknown>>(field.ref!.resource, { limit: 100, q: q || undefined, order_by: field.ref!.orderBy });
   const { data: selected } = useEntity<Record<string, unknown>>(field.ref!.resource, value || undefined);
   const options = useMemo(() => {
     const items = data?.items ?? [];
@@ -140,9 +140,14 @@ function RefField({ field, value, disabled, onChange }: {
       getOptionLabel={(r) => field.ref!.label(r)}
       isOptionEqualToValue={(a, b) => a.id === b.id}
       onChange={(_e, r) => onChange((r?.id as string) ?? "")}
-      onInputChange={(_e, v, reason) => { if (reason === "input") setInput(v); }}
-      noOptionsText="Nessun risultato"
-      renderInput={(params) => <TextField {...params} label={field.label} required={field.required} placeholder="Cerca…" />}
+      onInputChange={(_e, v, reason) => { if (reason === "input" || reason === "clear") setInput(reason === "clear" ? "" : v); }}
+      loading={isFetching} loadingText="Ricerca…"
+      noOptionsText={q ? "Nessun risultato: prova con meno parole o una parte del codice" : "Nessun risultato"}
+      renderInput={(params) => (
+        <TextField {...params} label={field.label} required={field.required} placeholder="Cerca (più parole: es. cliente modello matricola)…"
+          helperText={data && data.total > data.items.length
+            ? `Mostrati ${data.items.length} di ${data.total.toLocaleString("it-IT")}: scrivi per restringere la ricerca` : undefined} />
+      )}
     />
   );
 }

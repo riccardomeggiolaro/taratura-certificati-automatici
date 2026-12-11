@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
-from sqlalchemy import desc, func, select
+from sqlalchemy import func, select
 
 from app.api.deps import DbSession, SettingsDep, file_storage, require
 from app.application.schemas.common import Page
@@ -18,6 +18,8 @@ from app.application.services.registry_import import COLUMNS, RegistryWorkbookIm
 from app.core.permissions import P
 from app.domain.common.errors import BusinessRuleError, NotFoundError
 from app.infrastructure.db.models import Attachment, AuditLog, Customer, ImportJob, Instrument
+from app.infrastructure.repositories import search_fields as sf
+from app.infrastructure.repositories.base import SqlRepository
 from app.infrastructure.storage.files import LocalFileStorage
 
 router = APIRouter()
@@ -175,16 +177,16 @@ def list_imports(db: DbSession):
 # ------------------------------------------------------------------ ricerca globale
 @router.get("/search", tags=["Ricerca"], dependencies=[Depends(require(P.CUSTOMERS_READ, P.INSTRUMENTS_READ))])
 def search(db: DbSession, q: str = Query(..., min_length=2), limit: int = Query(10, le=50)):
-    cq = func.websearch_to_tsquery("italian", q)
-    iq = func.websearch_to_tsquery("simple", q)
-    customers = db.execute(
-        select(Customer.id, Customer.code, Customer.business_name, func.ts_rank(Customer.search_vector, cq).label("r"))
-        .where(Customer.search_vector.op("@@")(cq), Customer.deleted_at.is_(None)).order_by(desc("r")).limit(limit)).all()
-    instruments = db.execute(
-        select(Instrument.id, Instrument.serial_number, Instrument.manufacturer, Instrument.model)
-        .where(Instrument.search_vector.op("@@")(iq), Instrument.deleted_at.is_(None)).limit(limit)).all()
+    """Stessa ricerca delle anagrafiche: ogni parola, anche parziale, in uno qualsiasi dei campi."""
+    crepo = SqlRepository(db, Customer)
+    crepo.search_fields = sf.customer_fields()
+    irepo = SqlRepository(db, Instrument)
+    irepo.search_config, irepo.search_fields = "simple", sf.instrument_fields()
+    customers, _ = crepo.list(limit=limit, q=q, order_by="code")
+    instruments, _ = irepo.list(limit=limit, q=q, order_by="customer_name")
     return {
         "customers": [{"id": str(c.id), "label": f"{c.code} — {c.business_name}"} for c in customers],
-        "instruments": [{"id": str(i.id), "label": " ".join(filter(None, (i.manufacturer, i.model, f"s/n {i.serial_number}" if i.serial_number else None)))}
-                        for i in instruments],
+        "instruments": [{"id": str(i.id), "label": " ".join(filter(None, (
+            i.manufacturer, i.model, f"s/n {i.serial_number}" if i.serial_number else None,
+            f"— {i.customer_name}" if i.customer_name else None)))} for i in instruments],
     }

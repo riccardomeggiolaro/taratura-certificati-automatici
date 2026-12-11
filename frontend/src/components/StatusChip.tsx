@@ -1,4 +1,5 @@
 import { Chip } from "@mui/material";
+import type { GridColDef } from "@mui/x-data-grid";
 
 const MAP: Record<string, { label: string; color: "default" | "info" | "warning" | "success" | "error" | "primary" }> = {
   draft: { label: "Bozza", color: "default" },
@@ -25,4 +26,22 @@ export default function StatusChip({ status }: { status: string }) {
 export function VerdictChip({ passed }: { passed: boolean | null | undefined }) {
   if (passed === null || passed === undefined) return <Chip size="small" label="N.A." variant="outlined" />;
   return <Chip size="small" label={passed ? "Conforme" : "Non conforme"} color={passed ? "success" : "error"} />;
+}
+
+/** Colonna «Stato» filtrabile per stato (il filtro invia il codice, la tabella mostra l'etichetta). */
+export function statusColumn<T extends object>(codes: string[], width = 120): GridColDef<T> {
+  return {
+    field: "status", headerName: "Stato", width, type: "singleSelect",
+    valueOptions: codes.map((c) => ({ value: c, label: MAP[c]?.label ?? c })),
+    renderCell: (p) => <StatusChip status={p.value as string} />,
+  };
+}
+
+/** Colonna «Esito» filtrabile (Conforme / Non conforme). */
+export function verdictColumn<T extends object>(width = 140): GridColDef<T> {
+  return {
+    field: "overall_passed", headerName: "Esito", width, type: "singleSelect",
+    valueOptions: [{ value: true, label: "Conforme" }, { value: false, label: "Non conforme" }],
+    renderCell: (p) => <VerdictChip passed={p.value as boolean | null} />,
+  };
 }

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel
 
 from app.application.schemas.common import Page
+from app.infrastructure.repositories.base import ColumnFilter
 
 from .deps import require
 
@@ -36,8 +37,12 @@ def build_crud_router(
     def list_items(svc: Svc, flt: Annotated[dict, Depends(_filters_dep)],
                    q: str | None = Query(None, description="Ricerca full-text"),
                    offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=2000),
-                   order_by: str | None = Query(None, description="campo, prefisso '-' per ordine discendente")):
-        items, total = svc.list(offset=offset, limit=limit, filters=flt, q=q, order_by=order_by)
+                   order_by: str | None = Query(None, description="campo, prefisso '-' per ordine discendente"),
+                   filter_field: str | None = Query(None, description="filtro di colonna: campo"),
+                   filter_op: str = Query("contains", description="contains, equals, startsWith, endsWith, isEmpty, >, <, …"),
+                   filter_value: str | None = Query(None, description="filtro di colonna: valore")):
+        cf = ColumnFilter(filter_field, filter_op, filter_value) if filter_field else None
+        items, total = svc.list(offset=offset, limit=limit, filters=flt, q=q, order_by=order_by, column_filter=cf)
         return Page(items=[read.model_validate(i) for i in items], total=total, offset=offset, limit=limit)
 
     @router.get("/{item_id}", response_model=read, dependencies=[Depends(require(perm_read))])

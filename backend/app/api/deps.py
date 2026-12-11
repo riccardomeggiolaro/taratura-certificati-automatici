@@ -30,6 +30,7 @@ from app.infrastructure.db import models as m
 from app.infrastructure.db.session import get_session
 from app.infrastructure.pdf.renderer import PdfRenderer
 from app.infrastructure.pdf.signer import Pkcs12PadesSigner
+from app.infrastructure.repositories import search_fields as sf
 from app.infrastructure.repositories.base import SqlRepository
 from app.infrastructure.storage.files import LocalFileStorage
 
@@ -94,41 +95,47 @@ def crud_service(model: type) -> Callable[..., CrudService]:
 
 def customer_service(db: DbSession) -> CustomerService:
     r = SqlRepository(db, m.Customer)
-    r.ilike_columns = ("code", "business_name")  # anche ricerca parziale (es. "fond")
+    r.search_fields = sf.customer_fields()  # ricerca anche parziale (es. "fond") su tutti i campi
     return CustomerService(r)
 
 
 def mass_service(db: DbSession) -> ReferenceMassService:
     r = SqlRepository(db, m.ReferenceMass)
     r.search_column = None
-    r.ilike_columns = ("code", "set_code", "serial_number")
+    r.search_fields = sf.mass_fields()
     return ReferenceMassService(r)
 
 
 def site_service(db: DbSession) -> CustomerSiteService:
     r = SqlRepository(db, m.CustomerSite)
     r.search_column = None
-    r.ilike_columns = ("code", "name", "city", "address", "manager")
+    r.search_fields = sf.site_fields()
     return CustomerSiteService(r)
 
 
 def instrument_service(db: DbSession) -> InstrumentService:
     r = SqlRepository(db, m.Instrument)
     r.search_config = "simple"  # coerente con il tsvector 'simple' degli strumenti
-    r.ilike_columns = ("serial_number", "internal_code", "model")
+    r.search_fields = sf.instrument_fields()  # anche cliente e sede, come mostrati nell'elenco
     return InstrumentService(r)
 
 
 def technician_service(db: DbSession) -> TechnicianService:
-    return TechnicianService(SqlRepository(db, m.Technician))
+    r = SqlRepository(db, m.Technician)
+    r.search_fields = sf.technician_fields()
+    return TechnicianService(r)
 
 
 def intervention_service(db: DbSession) -> InterventionService:
-    return InterventionService(SqlRepository(db, m.Intervention))
+    r = SqlRepository(db, m.Intervention)
+    r.search_fields = sf.intervention_fields()
+    return InterventionService(r)
 
 
 def calibration_service(db: DbSession, masses: Annotated[ReferenceMassService, Depends(mass_service)]) -> CalibrationService:
-    return CalibrationService(SqlRepository(db, m.Calibration), masses)
+    r = SqlRepository(db, m.Calibration)
+    r.search_fields = sf.calibration_fields()
+    return CalibrationService(r, masses)
 
 
 @lru_cache

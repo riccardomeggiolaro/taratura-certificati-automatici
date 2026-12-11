@@ -13,7 +13,7 @@ import type { Customer, CustomerSite, Instrument, Intervention, ReferenceMass, T
 import { useAuth } from "@/auth/AuthContext";
 import FormDialog, { ALL } from "@/components/FormDialog";
 import ResourcePage from "@/components/ResourcePage";
-import StatusChip from "@/components/StatusChip";
+import { statusColumn } from "@/components/StatusChip";
 
 const fmtDate = (v?: string | null) => (v ? dayjs(v).format("DD/MM/YYYY") : "—");
 const fmtNum = (v: string | number) => Number(v).toLocaleString("it-IT", { maximumFractionDigits: 9 });
@@ -49,7 +49,7 @@ export function CustomersPage() {
         { field: "business_name", headerName: "Ragione Sociale Principale", flex: 1 },
         { field: "vat_number", headerName: "Partita IVA", width: 150 },
         { field: "website", headerName: "Web", width: 220 },
-        { field: "sites", headerName: "Sedi", width: 80, valueGetter: (_v, r) => r.sites.length },
+        { field: "sites", filterable: false, sortable: false, headerName: "Sedi", width: 80, valueGetter: (_v, r) => r.sites.length },
       ]}
       fields={[
         { name: "code", label: "Codice Cliente", required: true, createOnly: true, width: 4 },
@@ -129,7 +129,7 @@ export function InstrumentsPage() {
         { field: "manufacturer", headerName: "Costruttore", width: 140 },
         { field: "location", headerName: "Ubicazione", width: 130 },
         { field: "notes", headerName: "Note strumento", width: 220 },
-        { field: "status", headerName: "Stato", width: 120, renderCell: (p) => <StatusChip status={p.value} /> },
+        statusColumn<Instrument>(["active", "out_of_service", "retired"]),
       ]}
       fields={[
         { name: "site_id", label: "Sede", type: "ref", ref: siteRef, required: true, width: 12 },
@@ -185,7 +185,7 @@ export function MassesPage() {
           { field: "set_code", headerName: "Pesiera", width: 120 },
           { field: "serial_number", headerName: "Matricola", width: 110 },
           { field: "nominal_value", headerName: "Peso nominale", width: 115, valueGetter: (_v, r) => `${fmtNum(r.nominal_value)} ${r.unit}` },
-          { field: "actual", headerName: "Peso effettivo (g)", width: 140, valueGetter: (_v, r) => {
+          { field: "actual", filterable: false, sortable: false, headerName: "Peso effettivo (g)", width: 140, valueGetter: (_v, r) => {
             const c = current(r);
             return c ? fmtNum((Number(r.nominal_value) + Number(c.conventional_mass_correction)) * (TO_G[r.unit] ?? 1)) : "—";
           } },
@@ -194,13 +194,13 @@ export function MassesPage() {
           { field: "accuracy_class", headerName: "Classe OIML", width: 100, valueGetter: (v) => v ?? "ND" },
           { field: "ctype", headerName: "Tipo", width: 140, valueGetter: (_v, r) => current(r)?.certificate_type ?? "—" },
           { field: "issuer", headerName: "Emittente", width: 170, valueGetter: (_v, r) => current(r)?.issuer ?? "—" },
-          { field: "unc", headerName: "Incertezza", width: 100, valueGetter: (_v, r) => {
+          { field: "unc", filterable: false, sortable: false, headerName: "Incertezza", width: 100, valueGetter: (_v, r) => {
             const c = current(r);
             return c ? fmtMass(Number(c.expanded_uncertainty) * (TO_G[r.unit] ?? 1)) : "—";
           } },
           { field: "expiry", headerName: "Scadenza", width: 110, valueGetter: (_v, r) => fmtDate(current(r)?.expiry_date) },
           { field: "notes", headerName: "Note / dati mancanti", width: 220 },
-          { field: "status", headerName: "Stato", width: 110, renderCell: (p) => <StatusChip status={p.value} /> },
+          statusColumn<ReferenceMass>(["active", "in_calibration", "out_of_service", "retired"], 110),
         ]}
         rowActions={(row) => can("masses:write") && (
           <Tooltip title="Nuovo certificato"><IconButton size="small" onClick={() => setCertFor(row)}><NoteAddIcon fontSize="small" /></IconButton></Tooltip>
@@ -268,10 +268,10 @@ export function TechniciansPage() {
           { field: "last_name", headerName: "Cognome", width: 160 },
           { field: "first_name", headerName: "Nome", width: 160 },
           { field: "email", headerName: "Email", flex: 1 },
-          { field: "auths", headerName: "Autorizzazioni attive", flex: 1, minWidth: 320,
+          { field: "auths", filterable: false, sortable: false, headerName: "Autorizzazioni attive", flex: 1, minWidth: 320,
             valueGetter: (_v, r) => r.authorizations.filter((a) => !a.revoked && (!a.valid_to || dayjs(a.valid_to).isAfter(dayjs())))
               .map((a) => `${activityLabel(a.activity)}${a.accuracy_classes ? ` (${a.accuracy_classes})` : ""}${a.max_capacity_limit ? ` ≤ ${fmtNum(a.max_capacity_limit)} kg` : ""}`).join(", ") || "—" },
-          { field: "quals", headerName: "Qualifiche", width: 100, valueGetter: (_v, r) => r.qualifications.length },
+          { field: "quals", filterable: false, sortable: false, headerName: "Qualifiche", width: 100, valueGetter: (_v, r) => r.qualifications.length },
           { field: "is_active", headerName: "Attivo", type: "boolean", width: 80 },
         ]}
         rowActions={(row) => can("technicians:write") && (
@@ -337,9 +337,9 @@ export function InterventionsPage() {
         { field: "planned_date", headerName: "Data", width: 110, valueFormatter: (v) => fmtDate(v) },
         { field: "customer_name", headerName: "Cliente", flex: 1 },
         { field: "technician_name", headerName: "Tecnico", width: 170 },
-        { field: "checklist", headerName: "Checklist", width: 100,
+        { field: "checklist", filterable: false, sortable: false, headerName: "Checklist", width: 100,
           valueGetter: (_v, r) => `${r.checklist.filter((c) => c.checked).length}/${r.checklist.length}` },
-        { field: "status", headerName: "Stato", width: 120, renderCell: (p) => <StatusChip status={p.value} /> },
+        statusColumn<Intervention>(["planned", "in_progress", "completed", "cancelled"]),
       ]}
       rowActions={(row) => can("interventions:write") && (
         <>

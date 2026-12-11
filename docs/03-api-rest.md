@@ -9,9 +9,10 @@ Base URL: `https://<server>/api/v1` — documentazione interattiva **Swagger UI*
 | Autenticazione | `Authorization: Bearer <access_token>` (JWT HS256, 30 min); rinnovo con `POST /auth/refresh` (refresh token 7 gg) |
 | Autorizzazione | Ogni endpoint dichiara i permessi richiesti (`risorsa:azione`); 403 se mancanti |
 | Paginazione | `?offset=0&limit=50` → `{items, total, offset, limit}` |
-| Ricerca | `?q=` full-text (sintassi web: `"frase esatta"`, `-escludi`, `OR`) |
+| Ricerca | `?q=` più parole: ognuna deve comparire, anche parzialmente, in uno dei campi ricercabili (anche di cliente e sede); in alternativa corrispondenza full-text |
+| Filtro di colonna | `?filter_field=customer_name&filter_op=contains&filter_value=fonderia` — operatori `contains`, `doesNotContain`, `equals`, `doesNotEqual`, `startsWith`, `endsWith`, `isEmpty`, `isNotEmpty`, `isAnyOf`, `is`, `>`, `>=`, `<`, `<=`, `after`, `before`; date anche `gg/mm/aaaa`; campo non filtrabile → 422 `invalid_filter` |
 | Filtri | parametri query per campo (es. `/instruments?customer_id=…&status=active`) |
-| Ordinamento | `?order_by=campo` o `-campo` |
+| Ordinamento | `?order_by=campo` o `-campo` (anche campi collegati, es. `customer_name`, `site_code`) |
 | Concorrenza | GET dettaglio restituisce `ETag: W/"<version>"`; PATCH/DELETE e azioni di workflow richiedono `version` → **409** `stale_version` se il record è cambiato |
 | Cancellazione | Sempre logica (`deleted_at`) |
 | Errori | `{"code": "...", "detail": "..."}`; 422 per regole di business, 409 conflitti, 404, 401, 403 |
