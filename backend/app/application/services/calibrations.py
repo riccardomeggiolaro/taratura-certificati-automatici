@@ -157,6 +157,11 @@ class CalibrationService(CrudService[Calibration]):
             max_capacity=float(inst.max_capacity), d=float(inst.division_d),
             e=float(inst.verification_e) if inst.verification_e else None,
             min_capacity=float(inst.min_capacity or 0), accuracy_class=inst.accuracy_class, unit=inst.unit,
+            ranges=tuple(
+                (float(convert(Decimal(r["max_capacity"]), r.get("unit", inst.unit), inst.unit)),
+                 float(convert(Decimal(r["division_d"]), r.get("unit", inst.unit), inst.unit)))
+                for r in (inst.ranges or []) if r.get("max_capacity") and r.get("division_d")
+            ),
         )
         reps: list[RepeatabilityInput] = []
         ecc: EccentricityInput | None = None
@@ -181,6 +186,7 @@ class CalibrationService(CrudService[Calibration]):
                             expanded_uncertainty=float(convert(cert.expanded_uncertainty, mass.unit, inst.unit)),
                             coverage_factor=float(cert.coverage_factor),
                             mass_id=str(mass.id), certificate_number=cert.certificate_number,
+                            accuracy_class=mass.accuracy_class,
                         ))
                         masses_used[str(mass.id)] = {
                             "code": mass.code, "nominal": dec_str(mass.nominal_value), "unit": mass.unit,

@@ -37,6 +37,16 @@ class CalculationProfile(BaseModel):
     code: str = "CG18-DEFAULT"
     method: str = "EURAMET cg-18 v4.0"
 
+    # --- Modello di incertezza -------------------------------------------------
+    uncertainty_model: Literal["euramet_cg18", "scaleman"] = Field(
+        "euramet_cg18",
+        description=(
+            "euramet_cg18: cg-18 §7 (eccentricità relativa al carico di prova di eccentricità); "
+            "scaleman: u_C² = (Σu_i)² + u_r² + d0²/12 + dI²/12 + I²·ΔEcc_max²/(12·L²) + mpe²/3 "
+            "+ mpe²·L²/(48·m_N²), con mpe = Σ EMT OIML R111 delle masse e L = nominale del carico"
+        ),
+    )
+
     # --- Fattore di copertura -------------------------------------------------
     k_mode: Literal["fixed", "welch_satterthwaite"] = "welch_satterthwaite"
     k_fixed: float = Field(2.0, gt=0)

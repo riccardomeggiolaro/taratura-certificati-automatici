@@ -3,6 +3,7 @@
 #
 #   ./start.sh            prepara .env (se manca), ricostruisce e avvia tutto, attende che sia pronto
 #   ./start.sh admin      crea/aggiorna l'utente amministratore locale (chiede la password)
+#   ./start.sh fix-db-password   riallinea le password dei ruoli PostgreSQL a quelle di .env
 #   ./start.sh logs       segue i log di api e web
 #   ./start.sh status     stato dei container
 #   ./start.sh stop       ferma tutto (i dati restano nei volumi)
@@ -21,19 +22,38 @@ env_value() { grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '
 
 # ------------------------------------------------------------------ .env
 prepare_env() {
+  local rnd
   if [[ ! -f .env ]]; then
+    # solo per un .env NUOVO si generano le password: su un database già inizializzato
+    # cambiarle in .env romperebbe l'accesso (il volume conserva le password originali)
     say "Creo .env da .env.example con segreti casuali"
     cp .env.example .env
-  fi
-  local rnd
-  for key in JWT_SECRET POSTGRES_PASSWORD DB_APP_PASSWORD; do
-    local cur; cur="$(env_value "$key")"
-    if [[ -z "$cur" || "$cur" == cambia-* || "$cur" == change* ]]; then
+    for key in POSTGRES_PASSWORD DB_APP_PASSWORD; do
       rnd="$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-      if grep -qE "^$key=" .env; then sed -i "s|^$key=.*|$key=$rnd|" .env; else echo "$key=$rnd" >> .env; fi
-      say "Generato $key in .env"
-    fi
-  done
+      sed -i "s|^$key=.*|$key=$rnd|" .env
+    done
+  fi
+  # JWT_SECRET si può generare in ogni momento (al massimo invalida le sessioni aperte)
+  if [[ -z "$(env_value JWT_SECRET)" ]]; then
+    rnd="$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    if grep -qE "^JWT_SECRET=" .env; then sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$rnd|" .env; else echo "JWT_SECRET=$rnd" >> .env; fi
+    say "Generato JWT_SECRET in .env"
+  fi
+}
+
+# Riallinea le password dei ruoli PostgreSQL a quelle di .env (accesso locale al container db,
+# che non richiede password). Utile se .env è stato modificato dopo la prima inizializzazione.
+sync_db_passwords() {
+  docker compose up -d db
+  wait_healthy db
+  docker compose exec -T db sh -c '
+    psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -q \
+      -v owner="$POSTGRES_USER" -v owner_pwd="$POSTGRES_PASSWORD" \
+      -v app="$DB_APP_USER" -v app_pwd="$DB_APP_PASSWORD" <<"SQL"
+ALTER ROLE :"owner" PASSWORD :'"'"'owner_pwd'"'"';
+ALTER ROLE :"app" PASSWORD :'"'"'app_pwd'"'"';
+SQL'
+  say "Password dei ruoli database allineate a .env."
 }
 
 # ------------------------------------------------------------------ controlli migrazioni
@@ -63,6 +83,15 @@ wait_healthy() {
   done
   warn "$svc non è pronto (stato: $state). Ultimi log:"
   docker compose logs --tail=60 "$svc"
+  if [[ $svc == api ]] && docker compose logs --tail=60 api 2>/dev/null | grep -q "password authentication failed"; then
+    warn "Le password in .env non corrispondono a quelle del database: eseguire './start.sh fix-db-password' e poi './start.sh'."
+  fi
+  if [[ $svc == api ]]; then
+    warn "Versione del database registrata da Alembic:"
+    docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select version_num from alembic_version"' || true
+    warn "Migrazioni presenti nel codice:"
+    ls backend/alembic/versions/ | sed 's/^/           /'
+  fi
   die "Avvio di $svc fallito."
 }
 
@@ -71,7 +100,8 @@ start() {
   check_migrations
   say "Costruisco le immagini e avvio i container…"
   # --remove-orphans + ricreazione: evita container agganciati a reti vecchie
-  docker compose up -d --build --remove-orphans
+  # se un servizio non diventa "healthy" compose esce con errore: proseguiamo per mostrare i log
+  docker compose up -d --build --remove-orphans || warn "docker compose up ha segnalato un errore, verifico i servizi…"
   say "Attendo il database…";  wait_healthy db
   say "Attendo l'API (migrazioni + seed)…"; wait_healthy api
   say "Attendo il frontend…"; wait_healthy web 60
@@ -98,8 +128,9 @@ create_admin() {
 case "${1:-start}" in
   start)  start ;;
   admin)  create_admin "$@" ;;
+  fix-db-password) sync_db_passwords ;;
   logs)   docker compose logs -f --tail=100 api web ;;
   status) docker compose ps -a ;;
   stop)   docker compose down; say "Fermato (i dati restano nei volumi)." ;;
-  *)      sed -n '2,9p' "$0"; exit 1 ;;
+  *)      sed -n '2,10p' "$0"; exit 1 ;;
 esac
