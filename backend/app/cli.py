@@ -43,6 +43,15 @@ def seed() -> None:
                 code="CG18-INSERVICE", name="EURAMET cg-18 — EMT in servizio (2×), accettazione semplice",
                 parameters=CalculationProfile(code="CG18-INSERVICE", acceptance=AcceptanceCriteria(
                     decision_rule="simple", mpe_multiplier=2.0)).model_dump(mode="json")))
+        if not s.scalar(select(CalculationProfileRecord).where(CalculationProfileRecord.code == "SCALEMAN")):
+            s.add(CalculationProfileRecord(
+                code="SCALEMAN", name="Modello incertezze SCALEMAN (CIBE rev02) — k = 2",
+                parameters=CalculationProfile(
+                    code="SCALEMAN", method="Modello di calcolo delle incertezze SCALEMAN (rev. 02)",
+                    uncertainty_model="scaleman", k_mode="fixed", k_fixed=2.0,
+                    mass_uncertainty_combination="linear", repeatability_model="absolute",
+                    include_zero_rounding=True, buoyancy_relative_uncertainty=0.0, drift_factor=0.0,
+                ).model_dump(mode="json")))
         if not s.scalar(select(ChecklistTemplate).where(ChecklistTemplate.code == "STD-NAWI")):
             s.add(ChecklistTemplate(code="STD-NAWI", name="Checklist standard bilance", items=[
                 {"label": "Verifica integrità sigilli e targhe", "required": True},

@@ -15,10 +15,24 @@ class InstrumentSpec:
     min_capacity: float = 0.0
     accuracy_class: AccuracyClass | None = None
     unit: str = "kg"
+    # campi multipli: ((portata massima, divisione), ...) nella stessa unità; vuoto = campo unico
+    ranges: tuple[tuple[float, float], ...] = ()
 
     @property
     def verification_interval(self) -> float:
         return self.e if self.e else self.d
+
+    @property
+    def d_zero(self) -> float:
+        """Divisione a carico nullo (campo più piccolo)."""
+        return min(self.ranges)[1] if self.ranges else self.d
+
+    def d_at(self, load: float) -> float:
+        """Divisione al carico: quella del primo campo la cui portata contiene il carico."""
+        for max_cap, div in sorted(self.ranges):
+            if abs(load) <= max_cap * (1 + 1e-9):
+                return div
+        return max(self.ranges)[1] if self.ranges else self.d
 
 
 @dataclass(frozen=True)
@@ -31,6 +45,7 @@ class ReferenceWeight:
     coverage_factor: float = 2.0
     mass_id: str | None = None
     certificate_number: str | None = None
+    accuracy_class: str | None = None  # classe OIML R111 (per l'EMT della massa)
 
     @property
     def conventional_value(self) -> float:
@@ -111,6 +126,7 @@ class PointResult:
     expanded_uncertainty: float
     mpe: float | None
     passed: bool | None
+    u_mass_mpe: float = 0.0  # modello SCALEMAN: √(mpe²/3 + mpe²·L²/(48·m_N²))
 
 
 @dataclass

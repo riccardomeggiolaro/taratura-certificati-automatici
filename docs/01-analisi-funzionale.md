@@ -130,6 +130,19 @@ Dettaglio permessi: [07-sicurezza-ruoli-permessi.md](07-sicurezza-ruoli-permessi
 
 Parametri del profilo (`CalculationProfile`): modalità k, inclusione arrotondamento allo zero, modello ripetibilità (assoluto/relativo), combinazione incertezze masse, uso correzioni, incertezza relativa spinta aerostatica, fattore deriva, funzione d'incertezza, criteri di accettazione, cifre decimali. Ogni taratura salva **snapshot del profilo, dati strumento e versione del motore**: il risultato resta riproducibile anche se il profilo cambia.
 
+### Modello alternativo «SCALEMAN» (profilo `SCALEMAN`)
+
+Riproduce il documento *Modello di calcolo delle incertezze utilizzato dal sw. SCALEMAN* (rev. 02):
+
+u_C = √[ (u₁ + … + uₙ)² + u_r² + d₀²/12 + d_I²/12 + I²·ΔEcc_max²/(12·L²) + mpe²/3 + mpe²·L²/(48·m_N²) ],  U_C = 2·u_C
+
+- uᵢ incertezze tipo delle masse (U del certificato / k), sommate linearmente; u_r scarto tipo massimo delle prove di ripetibilità;
+- d₀ divisione a carico nullo, d_I divisione al carico (campi multipli); L nominale del carico, I indicazione, m_N valore effettivo del carico;
+- mpe somma degli EMT OIML R111 delle masse usate (tabella in `oiml_r111.py`; nominale non standard → nominale superiore, classe non prevista → classe meno accurata, massa senza classe → |δm| + U, sempre con avviso);
+- k = 2 fisso. Il profilo si sceglie alla creazione della taratura.
+
+Dalla versione 1.1.0 del motore, anche nel modello cg-18 si usano d₀ (campo più piccolo) a zero e d_I del campo che contiene il carico.
+
 ## 1.6 Flusso principale
 
 ```mermaid
