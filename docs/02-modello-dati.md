@@ -110,7 +110,7 @@ Tabelle di supporto non legate da FK: `attachments` (polimorfica: `entity_type` 
 
 | Vincolo | Scopo |
 |---|---|
-| `uq_instruments_manufacturer_serial` | Nessuno strumento duplicato |
+| `uq_customer_sites_code` | Codice sede univoco (es. SED-00001) |
 | `uq_mass_current_certificate` (indice parziale) | Un solo certificato corrente per massa |
 | `uq_report_issued_per_calibration` (indice parziale) | Un solo certificato *in vigore* per taratura |
 | `uq_calibration_reports_number_revision` | Numero + revisione univoci |
@@ -336,12 +336,20 @@ CHECK `place IN ('on_site','laboratory')`; CHECK `status IN ('draft', 'calculate
 | Colonna | Tipo | Null | Note |
 |---|---|---|---|
 | `customer_id` | UUID | no | FK → `customers.id` |
-| `name` | VARCHAR(150) | no |  |
+| `code` | VARCHAR(30) | sì | UNIQUE |
+| `site_type` | VARCHAR(1) | sì |  |
+| `name` | VARCHAR(255) | no |  |
 | `address` | VARCHAR(255) | sì |  |
 | `city` | VARCHAR(100) | sì |  |
-| `province` | VARCHAR(5) | sì |  |
+| `province` | VARCHAR(20) | sì |  |
 | `zip_code` | VARCHAR(10) | sì |  |
 | `country` | VARCHAR(2) | no |  |
+| `vat_number` | VARCHAR(50) | sì |  |
+| `phone` | VARCHAR(100) | sì |  |
+| `fax` | VARCHAR(50) | sì |  |
+| `email` | VARCHAR(255) | sì |  |
+| `manager` | VARCHAR(150) | sì |  |
+| `notes` | TEXT | sì |  |
 | `is_main` | BOOLEAN | no |  |
 | `id` | UUID | no | PK |
 | `created_at` | TIMESTAMPTZ | no |  |
@@ -357,7 +365,8 @@ CHECK `place IN ('on_site','laboratory')`; CHECK `status IN ('draft', 'calculate
 |---|---|---|---|
 | `code` | VARCHAR(30) | no | UNIQUE |
 | `business_name` | VARCHAR(255) | no |  |
-| `vat_number` | VARCHAR(20) | sì |  |
+| `vat_number` | VARCHAR(50) | sì |  |
+| `website` | VARCHAR(255) | sì |  |
 | `tax_code` | VARCHAR(20) | sì |  |
 | `email` | VARCHAR(255) | sì |  |
 | `pec` | VARCHAR(255) | sì |  |
@@ -413,8 +422,9 @@ indice `ix_customers_search` (GIN)
 | `customer_id` | UUID | no | FK → `customers.id` |
 | `site_id` | UUID | sì | FK → `customer_sites.id` |
 | `internal_code` | VARCHAR(50) | sì |  |
-| `serial_number` | VARCHAR(100) | no |  |
-| `manufacturer` | VARCHAR(100) | no |  |
+| `serial_number` | VARCHAR(100) | sì |  |
+| `manufacturer` | VARCHAR(100) | sì |  |
+| `description` | VARCHAR(255) | sì |  |
 | `model` | VARCHAR(100) | sì |  |
 | `instrument_type` | VARCHAR(50) | no |  |
 | `unit` | VARCHAR(10) | no |  |
@@ -440,7 +450,8 @@ indice `ix_customers_search` (GIN)
 | `version` | INTEGER | no | lock ottimistico |
 | `deleted_at` | TIMESTAMPTZ | sì |  |
 
-CHECK `accuracy_class IN ('I','II','III','IIII') OR accuracy_class IS NULL`; CHECK `status IN ('active','out_of_service','retired')`; UNIQUE (manufacturer, serial_number); CHECK `max_capacity > 0 AND division_d > 0`; indice `ix_instruments_search` (GIN)
+CHECK `accuracy_class IN ('I','II','III','IIII') OR accuracy_class IS NULL`; CHECK `status IN ('active','out_of_service','retired')`; CHECK `max_capacity > 0 AND division_d > 0`; indice `ix_instruments_serial_number`; indice `ix_instruments_search` (GIN).
+Matricola e costruttore facoltativi e non univoci (nel parco reale esistono duplicati). `internal_code` = matricola utilizzatore, `description` = «Tipo», `ranges` = campi multipli `[{max_capacity, division_d, unit}]`.
 
 ### `intervention_checklist_items`
 
@@ -528,6 +539,7 @@ indice UNIQUE `uq_notification_once`
 |---|---|---|---|
 | `mass_id` | UUID | no | FK → `reference_masses.id` |
 | `certificate_number` | VARCHAR(100) | no |  |
+| `certificate_type` | VARCHAR(50) | sì |  |
 | `issuer` | VARCHAR(200) | no |  |
 | `accreditation_number` | VARCHAR(50) | sì |  |
 | `issue_date` | DATE | no |  |
@@ -556,7 +568,7 @@ CHECK `expiry_date > issue_date`; CHECK `expanded_uncertainty >= 0 AND coverage_
 | `set_code` | VARCHAR(50) | sì |  |
 | `nominal_value` | NUMERIC(18, 9) | no |  |
 | `unit` | VARCHAR(10) | no |  |
-| `accuracy_class` | VARCHAR(4) | no |  |
+| `accuracy_class` | VARCHAR(4) | sì |  |
 | `material` | VARCHAR(50) | sì |  |
 | `density_kg_m3` | NUMERIC(10, 2) | sì |  |
 | `status` | VARCHAR(20) | no |  |
@@ -569,7 +581,7 @@ CHECK `expiry_date > issue_date`; CHECK `expanded_uncertainty >= 0 AND coverage_
 | `version` | INTEGER | no | lock ottimistico |
 | `deleted_at` | TIMESTAMPTZ | sì |  |
 
-CHECK `status IN ('active','in_calibration','out_of_service','retired')`; CHECK `accuracy_class IN ('E1','E2','F1','F2','M1','M12','M2','M23','M3')`
+CHECK `status IN ('active','in_calibration','out_of_service','retired')`; CHECK `accuracy_class IN ('E1','E2','F1','F2','M1','M12','M2','M23','M3') OR accuracy_class IS NULL` (NULL = classe non definita)
 
 ### `report_templates`
 

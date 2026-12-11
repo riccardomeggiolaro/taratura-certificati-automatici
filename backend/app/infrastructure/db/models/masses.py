@@ -19,7 +19,7 @@ class ReferenceMass(Entity, Base):
     set_code: Mapped[str | None] = mapped_column(String(50), index=True)  # scatola/serie
     nominal_value: Mapped[Decimal] = mapped_column(NUM)
     unit: Mapped[str] = mapped_column(String(10), default="kg")
-    accuracy_class: Mapped[str] = mapped_column(String(4))  # E1 E2 F1 F2 M1 M12 M2 M23 M3
+    accuracy_class: Mapped[str | None] = mapped_column(String(4))  # E1 E2 F1 F2 M1 M12 M2 M23 M3 (NULL = n.d.)
     material: Mapped[str | None] = mapped_column(String(50))
     density_kg_m3: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     status: Mapped[str] = mapped_column(String(20), default="active")
@@ -29,7 +29,8 @@ class ReferenceMass(Entity, Base):
     )
 
     __table_args__ = (
-        CheckConstraint("accuracy_class IN ('E1','E2','F1','F2','M1','M12','M2','M23','M3')", name="class"),
+        CheckConstraint("accuracy_class IN ('E1','E2','F1','F2','M1','M12','M2','M23','M3') OR accuracy_class IS NULL",
+                        name="class"),
         CheckConstraint("status IN ('active','in_calibration','out_of_service','retired')", name="status"),
     )
 
@@ -40,6 +41,7 @@ class ReferenceMassCertificate(Entity, Base):
     __tablename__ = "reference_mass_certificates"
     mass_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("reference_masses.id"), index=True)
     certificate_number: Mapped[str] = mapped_column(String(100))
+    certificate_type: Mapped[str | None] = mapped_column(String(50))  # Certificato LAT | Rapporto interno
     issuer: Mapped[str] = mapped_column(String(200))
     accreditation_number: Mapped[str | None] = mapped_column(String(50))
     issue_date: Mapped[date] = mapped_column(Date)

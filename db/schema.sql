@@ -842,5 +842,71 @@ DO $$
 
 UPDATE alembic_version SET version_num='0002' WHERE alembic_version.version_num = '0001';
 
+-- Running upgrade 0002 -> 0003
+
+ALTER TABLE customers ADD COLUMN website VARCHAR(255);
+
+DROP INDEX ix_customers_search;
+
+ALTER TABLE customers DROP COLUMN search_vector;
+
+ALTER TABLE customers ALTER COLUMN vat_number TYPE VARCHAR(50);
+
+ALTER TABLE customers ADD COLUMN search_vector TSVECTOR GENERATED ALWAYS AS (to_tsvector('italian', coalesce(code,'') || ' ' || coalesce(business_name,'') || ' ' || coalesce(vat_number,'') || ' ' || coalesce(notes,''))) STORED;
+
+CREATE INDEX ix_customers_search ON customers USING gin (search_vector);
+
+ALTER TABLE customer_sites ADD COLUMN code VARCHAR(30);
+
+ALTER TABLE customer_sites ADD COLUMN site_type VARCHAR(1);
+
+ALTER TABLE customer_sites ADD COLUMN vat_number VARCHAR(50);
+
+ALTER TABLE customer_sites ADD COLUMN phone VARCHAR(100);
+
+ALTER TABLE customer_sites ADD COLUMN fax VARCHAR(50);
+
+ALTER TABLE customer_sites ADD COLUMN email VARCHAR(255);
+
+ALTER TABLE customer_sites ADD COLUMN manager VARCHAR(150);
+
+ALTER TABLE customer_sites ADD COLUMN notes TEXT;
+
+ALTER TABLE customer_sites ALTER COLUMN name TYPE VARCHAR(255);
+
+ALTER TABLE customer_sites ALTER COLUMN province TYPE VARCHAR(20);
+
+ALTER TABLE customer_sites ADD CONSTRAINT uq_customer_sites_code UNIQUE (code);
+
+ALTER TABLE customer_sites ADD CONSTRAINT ck_customer_sites_site_type CHECK (site_type IN ('L','S') OR site_type IS NULL);
+
+ALTER TABLE instruments ADD COLUMN description VARCHAR(255);
+
+ALTER TABLE instruments ALTER COLUMN serial_number DROP NOT NULL;
+
+ALTER TABLE instruments ALTER COLUMN manufacturer DROP NOT NULL;
+
+ALTER TABLE instruments DROP CONSTRAINT uq_instruments_manufacturer_serial;
+
+CREATE INDEX ix_instruments_serial_number ON instruments (serial_number);
+
+DROP INDEX ix_instruments_search;
+
+ALTER TABLE instruments DROP COLUMN search_vector;
+
+ALTER TABLE instruments ADD COLUMN search_vector TSVECTOR GENERATED ALWAYS AS (to_tsvector('simple', coalesce(serial_number,'') || ' ' || coalesce(manufacturer,'') || ' ' || coalesce(model,'') || ' ' || coalesce(internal_code,'') || ' ' || coalesce(location,'') || ' ' || coalesce(description,''))) STORED;
+
+CREATE INDEX ix_instruments_search ON instruments USING gin (search_vector);
+
+ALTER TABLE reference_masses ALTER COLUMN accuracy_class DROP NOT NULL;
+
+ALTER TABLE reference_masses DROP CONSTRAINT ck_reference_masses_class;
+
+ALTER TABLE reference_masses ADD CONSTRAINT ck_reference_masses_class CHECK (accuracy_class IN ('E1','E2','F1','F2','M1','M12','M2','M23','M3') OR accuracy_class IS NULL);
+
+ALTER TABLE reference_mass_certificates ADD COLUMN certificate_type VARCHAR(50);
+
+UPDATE alembic_version SET version_num='0003' WHERE alembic_version.version_num = '0002';
+
 COMMIT;
 

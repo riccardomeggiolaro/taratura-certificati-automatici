@@ -199,6 +199,7 @@ class CalibrationService(CrudService[Calibration]):
         cal.profile_snapshot = profile.model_dump(mode="json")
         cal.instrument_snapshot = {
             "serial_number": inst.serial_number, "manufacturer": inst.manufacturer, "model": inst.model,
+            "description": inst.description, "internal_code": inst.internal_code, "ranges": inst.ranges,
             "max_capacity": dec_str(inst.max_capacity), "min_capacity": dec_str(inst.min_capacity),
             "division_d": dec_str(inst.division_d), "verification_e": dec_str(inst.verification_e),
             "accuracy_class": inst.accuracy_class, "unit": inst.unit, "location": inst.location,

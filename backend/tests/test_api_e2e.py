@@ -172,3 +172,90 @@ def test_import_csv_dry_run(client):
     job = r.json()
     assert job["rows_total"] == 2 and job["rows_ok"] == 1 and job["rows_error"] == 1
     assert client.get("/api/v1/customers", headers=admin, params={"q": "Pastificio"}).json()["total"] == 0
+
+
+def _registry_workbook() -> bytes:
+    import io
+
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    sheets = {
+        "Clienti": [("Codice Cliente", "Ragione Sociale Principale", "Partita IVA", "Web"),
+                    ("CLI-T1", "Fonderia Test S.p.A.", "1606370169", "www.test.example"),
+                    ("TOTALE", None, None, None)],
+        "Sedi": [("Codice Sede", "Codice Cliente", "Tipo Sede", "Nome Registrato", "Indirizzo", "CAP", "Località",
+                  "Provincia", "Partita IVA", "Telefono", "FAX", "E-Mail", "Responsabile", "Note cliente"),
+                 ("SED-T1", "CLI-T1", "L", "Fonderia Test", "Via Roma 1", "25030", "Brescia", "BS", None,
+                  "030/123", None, "a@test.example", "Sig. Rossi", None),
+                 ("SED-T2", "CLI-XX", "S", "Orfana", None, None, None, None, None, None, None, None, None, None)],
+        "Strumenti": [("Codice Sede", "Classe", "Modello", "Serial Number", "Portate", "Divisioni", "Tipo",
+                       "Matricola Utilizzatore", "Costruttore", "Ubicazione", "Note strumento"),
+                      ("SED-T1", "III", "KD3590", "4596/A", "1500 kg\\3000 kg\\6000 kg", "0,5 kg\\1 kg\\2 kg",
+                       "Pesetta elettronica", 438, "Baron", "Collaudo", None),
+                      ("SED-T1", "III", "KD3590", "4596/A", "1500 kg\\3000 kg\\6000 kg", "0,5 kg\\1 kg\\2 kg",
+                       "Pesetta elettronica", 438, "Baron", "Collaudo", "duplicato nel parco reale"),
+                      ("SED-T1", "II", None, None, "220 g", "1E-05 g", "Bilancia analitica", None, None, None, None),
+                      ("SED-T1", "III", "X", "1", "abc", "1 kg", None, None, None, None, None)],
+        "Masse": [("Codice Massa", "Pesiera", "Matricola", "Peso nominale", "Peso effettivo (g)",
+                   "Certificato/rapporto", "Data taratura", "Classe OIML", "Tipo", "Emittente", "Incertezza",
+                   "Note / dati mancanti"),
+                  ("MAS-T1", "D1", "1", "1 mg", "0,0009972", "LAT 1/2026", "01/04/2026", "M1", "Certificato LAT",
+                   "Centro LAT", "0,050 mg", None),
+                  ("MAS-T2", "Cesta", "C1", "30 kg", "29997,06", "05-26", "07/04/2026", "ND", "Rapporto interno",
+                   "Laboratorio", "0,64 g", None),
+                  ("MAS-T3", None, None, "2 kg", None, None, None, "M1-2", None, None, None, None)],
+    }
+    for name, rows in sheets.items():
+        ws = wb.create_sheet(name)
+        for r in rows:
+            ws.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_registry_workbook_import(client):
+    admin = login(client, "admin", "AdminPassword1!")
+    data = _registry_workbook()
+    send = lambda dry: client.post("/api/v1/imports/anagrafiche", headers=admin,  # noqa: E731
+                                   files={"file": ("anagrafiche.xlsx", data)}, data={"dry_run": dry})
+
+    r = send("true")
+    assert r.status_code == 201, r.text
+    job = r.json()
+    assert job["sheets"]["Clienti"] == {"total": 1, "created": 1, "updated": 0, "errors": 0}
+    assert job["sheets"]["Sedi"]["errors"] == 1 and job["sheets"]["Strumenti"]["errors"] == 1
+    assert client.get("/api/v1/customers", headers=admin, params={"q": "CLI-T1"}).json()["total"] == 0
+
+    job = send("false").json()
+    assert job["sheets"]["Strumenti"] == {"total": 4, "created": 3, "updated": 0, "errors": 1}
+    assert job["sheets"]["Masse"] == {"total": 3, "created": 3, "updated": 0, "errors": 0}
+    customer = client.get("/api/v1/customers", headers=admin, params={"q": "CLI-T1"}).json()["items"][0]
+    assert customer["vat_number"] == "01606370169" and customer["website"] == "www.test.example"
+    site = client.get("/api/v1/customer-sites", headers=admin, params={"q": "SED-T1"}).json()["items"][0]
+    assert site["site_type"] == "L" and site["is_main"] and site["manager"] == "Sig. Rossi"
+    insts = client.get("/api/v1/instruments", headers=admin, params={"site_id": site["id"]}).json()["items"]
+    assert len(insts) == 3
+    multi = next(i for i in insts if i["description"] == "Pesetta elettronica")
+    assert multi["customer_id"] == customer["id"] and multi["internal_code"] == "438"
+    assert float(multi["max_capacity"]) == 6000 and float(multi["division_d"]) == 2 and len(multi["ranges"]) == 3
+    analytic = next(i for i in insts if i["serial_number"] is None)
+    assert analytic["unit"] == "g" and float(analytic["division_d"]) == 0.00001
+
+    masses = {m["code"]: m for m in client.get("/api/v1/reference-masses", headers=admin,
+                                                params={"q": "MAS-T"}).json()["items"]}
+    lat = masses["MAS-T1"]["certificates"][0]
+    assert lat["expiry_date"] == "2028-04-01" and float(lat["conventional_mass_correction"]) == -0.0028
+    internal = masses["MAS-T2"]
+    assert internal["accuracy_class"] is None and internal["certificates"][0]["expiry_date"] == "2027-04-07"
+    assert abs(float(internal["certificates"][0]["expanded_uncertainty"]) - 0.00064) < 1e-12
+    assert masses["MAS-T3"]["accuracy_class"] == "M12" and masses["MAS-T3"]["certificates"] == []
+
+    # re-import: aggiorna, non duplica (anche gli strumenti identici)
+    job = send("false").json()
+    assert job["sheets"]["Strumenti"] == {"total": 4, "created": 0, "updated": 3, "errors": 1}
+    assert client.get("/api/v1/instruments", headers=admin, params={"site_id": site["id"]}).json()["total"] == 3
+    r = client.get("/api/v1/imports/anagrafiche/template", headers=admin)
+    assert r.status_code == 200 and r.content[:2] == b"PK"

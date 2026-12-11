@@ -23,6 +23,8 @@ export interface ResourceConfig<T extends Entity> {
   rowActions?: (row: T) => ReactNode;
   toolbar?: ReactNode;
   filters?: Record<string, string>;
+  /** Ordinamento lato server (campo, prefisso "-" per discendente). */
+  orderBy?: string;
 }
 
 /** Pagina standard: tabella paginata lato server, ricerca full-text, creazione/modifica, storico. */
@@ -32,7 +34,7 @@ export default function ResourcePage<T extends Entity>(cfg: ResourceConfig<T>) {
   const [pagination, setPagination] = useState<GridPaginationModel>({ page: 0, pageSize: 25 });
   const q = params.get("q") ?? "";
   const { data, isFetching, error } = useList<T>(cfg.resource, {
-    offset: pagination.page * pagination.pageSize, limit: pagination.pageSize, q: q || undefined, ...cfg.filters,
+    offset: pagination.page * pagination.pageSize, limit: pagination.pageSize, q: q || undefined, order_by: cfg.orderBy, ...cfg.filters,
   });
   const [dialog, setDialog] = useState<{ row?: T } | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);

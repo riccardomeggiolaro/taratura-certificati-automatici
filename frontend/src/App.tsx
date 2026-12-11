@@ -4,7 +4,7 @@ import { useAuth } from "@/auth/AuthContext";
 import AppLayout from "@/layout/AppLayout";
 import LoginPage from "@/pages/LoginPage";
 import DashboardPage from "@/pages/DashboardPage";
-import { CustomersPage, InstrumentsPage, InterventionsPage, MassesPage, TechniciansPage } from "@/pages/registryPages";
+import { CustomersPage, InstrumentsPage, InterventionsPage, MassesPage, SitesPage, TechniciansPage } from "@/pages/registryPages";
 import CalibrationsPage from "@/pages/CalibrationsPage";
 import CalibrationEditorPage from "@/pages/CalibrationEditorPage";
 import ReportsPage from "@/pages/ReportsPage";
@@ -31,6 +31,7 @@ export default function App() {
       <Route element={<AppLayout />}>
         <Route index element={<DashboardPage />} />
         <Route path="customers" element={<CustomersPage />} />
+        <Route path="sites" element={<SitesPage />} />
         <Route path="instruments" element={<InstrumentsPage />} />
         <Route path="masses" element={<MassesPage />} />
         <Route path="technicians" element={<TechniciansPage />} />

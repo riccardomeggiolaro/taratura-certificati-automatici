@@ -11,7 +11,8 @@ class Customer(Entity, Base):
     __tablename__ = "customers"
     code: Mapped[str] = mapped_column(String(30), unique=True)
     business_name: Mapped[str] = mapped_column(String(255))
-    vat_number: Mapped[str | None] = mapped_column(String(20), index=True)
+    vat_number: Mapped[str | None] = mapped_column(String(50), index=True)
+    website: Mapped[str | None] = mapped_column(String(255))
     tax_code: Mapped[str | None] = mapped_column(String(20))
     email: Mapped[str | None] = mapped_column(String(255))
     pec: Mapped[str | None] = mapped_column(String(255))
@@ -36,14 +37,30 @@ class Customer(Entity, Base):
 class CustomerSite(Entity, Base):
     __tablename__ = "customer_sites"
     customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("customers.id"), index=True)
-    name: Mapped[str] = mapped_column(String(150))
+    code: Mapped[str | None] = mapped_column(String(30), unique=True)  # es. SED-00001
+    site_type: Mapped[str | None] = mapped_column(String(1))  # L = sede principale/legale, S = secondaria
+    name: Mapped[str] = mapped_column(String(255))  # nome registrato
     address: Mapped[str | None] = mapped_column(String(255))
     city: Mapped[str | None] = mapped_column(String(100))
-    province: Mapped[str | None] = mapped_column(String(5))
+    province: Mapped[str | None] = mapped_column(String(20))
     zip_code: Mapped[str | None] = mapped_column(String(10))
     country: Mapped[str] = mapped_column(String(2), default="IT")
+    vat_number: Mapped[str | None] = mapped_column(String(50))
+    phone: Mapped[str | None] = mapped_column(String(100))
+    fax: Mapped[str | None] = mapped_column(String(50))
+    email: Mapped[str | None] = mapped_column(String(255))  # anche più indirizzi separati
+    manager: Mapped[str | None] = mapped_column(String(150))  # responsabile
+    notes: Mapped[str | None] = mapped_column(Text)
     is_main: Mapped[bool] = mapped_column(Boolean, default=False)
-    customer: Mapped[Customer] = relationship(back_populates="sites")
+    customer: Mapped[Customer] = relationship(back_populates="sites", lazy="joined")
+
+    @property
+    def customer_code(self) -> str | None:
+        return self.customer.code if self.customer else None
+
+    @property
+    def customer_name(self) -> str | None:
+        return self.customer.business_name if self.customer else None
 
 
 class CustomerContact(Entity, Base):

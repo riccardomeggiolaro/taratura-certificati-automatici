@@ -58,7 +58,7 @@ class DeadlineService:
             for i in self.s.scalars(q):
                 out.append(Deadline("instrument_calibration", str(i.id), i.next_calibration_date,
                                     (i.next_calibration_date - today).days,
-                                    f"{i.manufacturer} {i.model or ''} s/n {i.serial_number}",
+                                    " ".join(filter(None, (i.manufacturer, i.model, f"s/n {i.serial_number}" if i.serial_number else None))),
                                     str(i.customer_id), i.customer_name))
         if want("mass_certificate"):
             q = (select(ReferenceMassCertificate, ReferenceMass)

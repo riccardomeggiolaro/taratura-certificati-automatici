@@ -16,6 +16,8 @@ from app.application.services.calibrations import CalibrationService
 from app.application.services.crud import CrudService
 from app.application.services.registry import (
     CustomerService,
+    CustomerSiteService,
+    InstrumentService,
     InterventionService,
     ReferenceMassService,
     TechnicianService,
@@ -91,13 +93,30 @@ def crud_service(model: type) -> Callable[..., CrudService]:
 
 
 def customer_service(db: DbSession) -> CustomerService:
-    return CustomerService(SqlRepository(db, m.Customer))
+    r = SqlRepository(db, m.Customer)
+    r.ilike_columns = ("code", "business_name")  # anche ricerca parziale (es. "fond")
+    return CustomerService(r)
 
 
 def mass_service(db: DbSession) -> ReferenceMassService:
     r = SqlRepository(db, m.ReferenceMass)
     r.search_column = None
+    r.ilike_columns = ("code", "set_code", "serial_number")
     return ReferenceMassService(r)
+
+
+def site_service(db: DbSession) -> CustomerSiteService:
+    r = SqlRepository(db, m.CustomerSite)
+    r.search_column = None
+    r.ilike_columns = ("code", "name", "city", "address", "manager")
+    return CustomerSiteService(r)
+
+
+def instrument_service(db: DbSession) -> InstrumentService:
+    r = SqlRepository(db, m.Instrument)
+    r.search_config = "simple"  # coerente con il tsvector 'simple' degli strumenti
+    r.ilike_columns = ("serial_number", "internal_code", "model")
+    return InstrumentService(r)
 
 
 def technician_service(db: DbSession) -> TechnicianService:

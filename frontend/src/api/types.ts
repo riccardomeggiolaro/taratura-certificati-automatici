@@ -18,27 +18,38 @@ export interface User {
 
 export interface Role { id: UUID; code: string; name: string; description?: string | null; is_system: boolean; permissions: string[] }
 
+export interface CustomerSite extends Entity {
+  customer_id: UUID; customer_code?: string | null; customer_name?: string | null; code?: string | null;
+  site_type?: "L" | "S" | null; name: string; address?: string | null; zip_code?: string | null; city?: string | null;
+  province?: string | null; vat_number?: string | null; phone?: string | null; fax?: string | null;
+  email?: string | null; manager?: string | null; notes?: string | null; is_main: boolean;
+}
+
 export interface Customer extends Entity {
-  code: string; business_name: string; vat_number?: string | null; email?: string | null; phone?: string | null;
-  is_active: boolean; sites: ({ id: UUID; name: string; city?: string | null })[];
+  code: string; business_name: string; vat_number?: string | null; website?: string | null; email?: string | null;
+  phone?: string | null; is_active: boolean; sites: CustomerSite[];
   contacts: ({ id: UUID; full_name: string; email?: string | null })[];
 }
 
+export interface InstrumentRange { max_capacity: string; division_d: string; unit: string }
+
 export interface Instrument extends Entity {
-  customer_id: UUID; customer_name?: string; site_id?: UUID | null; serial_number: string; manufacturer: string;
-  model?: string | null; unit: string; max_capacity: string; division_d: string; verification_e?: string | null;
-  accuracy_class?: string | null; location?: string | null; status: string; calibration_interval_months: number;
+  customer_id: UUID; customer_name?: string; site_id?: UUID | null; site_code?: string | null; site_name?: string | null;
+  serial_number?: string | null; manufacturer?: string | null; model?: string | null; description?: string | null;
+  internal_code?: string | null; unit: string; max_capacity: string; division_d: string; verification_e?: string | null;
+  ranges: InstrumentRange[]; accuracy_class?: string | null; location?: string | null; notes?: string | null;
+  status: string; calibration_interval_months: number;
   last_calibration_date?: string | null; next_calibration_date?: string | null;
 }
 
 export interface MassCertificate extends Entity {
-  certificate_number: string; issuer: string; issue_date: string; expiry_date: string;
+  certificate_number: string; certificate_type?: string | null; issuer: string; issue_date: string; expiry_date: string;
   conventional_mass_correction: string; expanded_uncertainty: string; coverage_factor: string; is_current: boolean;
 }
 
 export interface ReferenceMass extends Entity {
-  code: string; nominal_value: string; unit: string; accuracy_class: string; set_code?: string | null; status: string;
-  certificates: MassCertificate[];
+  code: string; nominal_value: string; unit: string; accuracy_class?: string | null; set_code?: string | null;
+  serial_number?: string | null; notes?: string | null; status: string; certificates: MassCertificate[];
 }
 
 export interface Technician extends Entity {

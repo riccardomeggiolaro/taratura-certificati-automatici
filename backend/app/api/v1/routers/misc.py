@@ -14,6 +14,7 @@ from app.application.schemas.identity import AuditEntry
 from app.application.services.dashboard import DashboardService
 from app.application.services.deadlines import DeadlineService
 from app.application.services.imports import SCALEMAN_PRESETS, TARGETS, ImportService
+from app.application.services.registry_import import COLUMNS, RegistryWorkbookImporter, RowError
 from app.core.permissions import P
 from app.domain.common.errors import BusinessRuleError, NotFoundError
 from app.infrastructure.db.models import Attachment, AuditLog, Customer, ImportJob, Instrument
@@ -125,6 +126,44 @@ async def run_import(db: DbSession, file: UploadFile = File(...), target: str = 
             "rows_error": job.rows_error, "errors": job.errors}
 
 
+@router.post("/imports/anagrafiche", tags=["Import"], status_code=201, dependencies=[Depends(require(P.IMPORT_RUN))],
+             summary="Import file anagrafiche (fogli Clienti, Sedi, Strumenti, Masse). dry_run=true valida senza scrivere")
+async def run_registry_import(db: DbSession, file: UploadFile = File(...), dry_run: bool = Form(True)):
+    name = file.filename or "anagrafiche.xlsx"
+    if not name.lower().endswith((".xlsx", ".xlsm")):
+        raise BusinessRuleError("Caricare un file Excel (.xlsx)")
+    try:
+        job, outcome = RegistryWorkbookImporter(db).run(data=await file.read(), filename=name, dry_run=dry_run)
+    except RowError as exc:
+        raise BusinessRuleError(str(exc)) from exc
+    return {"id": str(job.id), "status": job.status, "dry_run": dry_run, "rows_total": job.rows_total,
+            "rows_ok": job.rows_ok, "rows_error": job.rows_error,
+            "sheets": {k: v.as_dict() for k, v in outcome.sheets.items()}, "errors": job.errors}
+
+
+@router.get("/imports/anagrafiche/template", tags=["Import"], dependencies=[Depends(require(P.IMPORT_RUN))],
+            summary="Modello Excel vuoto del file anagrafiche")
+def registry_import_template():
+    import io
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    for sheet, cols in COLUMNS.items():
+        ws = wb.create_sheet(sheet)
+        ws.append(list(cols))
+        for i, c in enumerate(cols, start=1):
+            ws.cell(1, i).font = Font(bold=True)
+            ws.column_dimensions[ws.cell(1, i).column_letter].width = max(12, len(c) + 4)
+        ws.freeze_panes = "A2"
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": 'attachment; filename="modello_anagrafiche.xlsx"'})
+
+
 @router.get("/imports", tags=["Import"], dependencies=[Depends(require(P.IMPORT_RUN))])
 def list_imports(db: DbSession):
     return [{"id": str(j.id), "target": j.target, "source": j.source, "filename": j.filename, "status": j.status,
@@ -146,6 +185,6 @@ def search(db: DbSession, q: str = Query(..., min_length=2), limit: int = Query(
         .where(Instrument.search_vector.op("@@")(iq), Instrument.deleted_at.is_(None)).limit(limit)).all()
     return {
         "customers": [{"id": str(c.id), "label": f"{c.code} — {c.business_name}"} for c in customers],
-        "instruments": [{"id": str(i.id), "label": f"{i.manufacturer} {i.model or ''} s/n {i.serial_number}"}
+        "instruments": [{"id": str(i.id), "label": " ".join(filter(None, (i.manufacturer, i.model, f"s/n {i.serial_number}" if i.serial_number else None)))}
                         for i in instruments],
     }

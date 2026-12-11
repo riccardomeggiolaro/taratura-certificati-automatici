@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid2 as Grid,
+  Alert, Autocomplete, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid2 as Grid,
   MenuItem, TextField,
 } from "@mui/material";
 import { errorMessage } from "@/api/client";
-import { useList } from "@/api/hooks";
+import { useEntity, useList } from "@/api/hooks";
 
 export interface FieldDef {
   name: string;
@@ -108,12 +108,26 @@ export default function FormDialog({ open, title, fields, initial, editing, onCl
 function RefField({ field, value, disabled, onChange }: {
   field: FieldDef; value: string; disabled: boolean; onChange: (v: string) => void;
 }) {
-  const { data } = useList<Record<string, unknown>>(field.ref!.resource, { limit: 500 });
+  // ricerca lato server: le anagrafiche possono contenere migliaia di voci
+  const [input, setInput] = useState("");
+  const [q, setQ] = useState("");
+  useEffect(() => { const t = setTimeout(() => setQ(input), 300); return () => clearTimeout(t); }, [input]);
+  const { data } = useList<Record<string, unknown>>(field.ref!.resource, { limit: 50, q: q || undefined });
+  const { data: selected } = useEntity<Record<string, unknown>>(field.ref!.resource, value || undefined);
+  const options = useMemo(() => {
+    const items = data?.items ?? [];
+    return selected && !items.some((r) => r.id === selected.id) ? [selected, ...items] : items;
+  }, [data, selected]);
   return (
-    <TextField select label={field.label} required={field.required} disabled={disabled} value={value}
-      onChange={(e) => onChange(e.target.value)}>
-      <MenuItem value="">—</MenuItem>
-      {data?.items.map((r) => <MenuItem key={r.id as string} value={r.id as string}>{field.ref!.label(r)}</MenuItem>)}
-    </TextField>
+    <Autocomplete<Record<string, unknown>>
+      options={options} disabled={disabled} filterOptions={(x) => x}
+      value={options.find((r) => r.id === value) ?? null}
+      getOptionLabel={(r) => field.ref!.label(r)}
+      isOptionEqualToValue={(a, b) => a.id === b.id}
+      onChange={(_e, r) => onChange((r?.id as string) ?? "")}
+      onInputChange={(_e, v, reason) => { if (reason === "input") setInput(v); }}
+      noOptionsText="Nessun risultato"
+      renderInput={(params) => <TextField {...params} label={field.label} required={field.required} placeholder="Cerca…" />}
+    />
   );
 }
