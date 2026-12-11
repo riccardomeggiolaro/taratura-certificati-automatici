@@ -63,6 +63,12 @@ wait_healthy() {
   done
   warn "$svc non è pronto (stato: $state). Ultimi log:"
   docker compose logs --tail=60 "$svc"
+  if [[ $svc == api ]]; then
+    warn "Versione del database registrata da Alembic:"
+    docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select version_num from alembic_version"' || true
+    warn "Migrazioni presenti nel codice:"
+    ls backend/alembic/versions/ | sed 's/^/           /'
+  fi
   die "Avvio di $svc fallito."
 }
 
@@ -71,7 +77,8 @@ start() {
   check_migrations
   say "Costruisco le immagini e avvio i container…"
   # --remove-orphans + ricreazione: evita container agganciati a reti vecchie
-  docker compose up -d --build --remove-orphans
+  # se un servizio non diventa "healthy" compose esce con errore: proseguiamo per mostrare i log
+  docker compose up -d --build --remove-orphans || warn "docker compose up ha segnalato un errore, verifico i servizi…"
   say "Attendo il database…";  wait_healthy db
   say "Attendo l'API (migrazioni + seed)…"; wait_healthy api
   say "Attendo il frontend…"; wait_healthy web 60
