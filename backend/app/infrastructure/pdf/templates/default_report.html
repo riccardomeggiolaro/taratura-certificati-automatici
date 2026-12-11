@@ -75,11 +75,14 @@
 </table>
 
 <h2>4. Ripetibilità</h2>
-{% for r in results.repeatability %}
+{% for r in results.repeatability %}{% set prove = r.get("indications") or [] %}{% set ed = r.get("mpe_divisions") %}
 <table>
-  <tr><th>Carico ({{ inst.unit }})</th><th>n</th><th>Media</th><th>Scarto tipo s</th><th>Escursione</th><th>EMT</th><th>Esito</th></tr>
-  <tr><td>{{ r.load | num(dec) }}</td><td>{{ r.n }}</td><td>{{ r.mean | num(dec) }}</td><td>{{ r.std_dev | num(dec) }}</td>
-      <td>{{ r.range | num(dec) }}</td><td>{{ r.mpe | num(dec) }}</td><td style="text-align:center">{{ r.passed | verdict }}</td></tr>
+  <tr><th>Carico ({{ inst.unit }})</th>{% for v in prove %}<th>Prova {{ loop.index }}</th>{% endfor %}
+      <th>Prova max − Prova min</th><th>EMP (e)</th><th>Incertezza tipo (u)</th><th>Esito</th></tr>
+  <tr><td>{{ r.load | num(dec) }}</td>{% for v in prove %}<td>{{ v | num(dec) }}</td>{% endfor %}
+      <td>{{ r.range | num(dec) }}</td><td>{{ ed | num(1) }}</td>
+      <td>{{ r.get("standard_uncertainty", r.std_dev) | num(dec) }}</td>
+      <td style="text-align:center">{{ r.passed | verdict }}</td></tr>
 </table>
 {% else %}<p class="small">Prova non eseguita.</p>{% endfor %}
 

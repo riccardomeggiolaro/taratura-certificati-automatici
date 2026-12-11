@@ -318,8 +318,23 @@ export default function CalibrationEditorPage() {
           </Card>
           <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
             <Card sx={{ flex: 1 }}><CardHeader title="Ripetibilità" />
-              <CardContent>{res.repeatability.map((r, i) => (
-                <Typography key={i}>Carico {r.load} {unit}: n={r.n}, s={n(r.std_dev)}, escursione={n(r.range)} — <VerdictChip passed={r.passed} /></Typography>))}
+              <CardContent sx={{ overflowX: "auto" }}>{res.repeatability.map((r, i) => (
+                <Table key={i} size="small" sx={{ mb: 1 }}>
+                  <TableHead><TableRow>
+                    <TableCell>Carico ({unit})</TableCell>
+                    {(r.indications ?? []).map((_, j) => <TableCell key={j} align="right">Prova {j + 1}</TableCell>)}
+                    <TableCell align="right">Prova max − Prova min</TableCell><TableCell align="right">EMP (e)</TableCell>
+                    <TableCell align="right">Incertezza tipo (u)</TableCell><TableCell align="center">Esito</TableCell>
+                  </TableRow></TableHead>
+                  <TableBody><TableRow>
+                    <TableCell>{r.load.toLocaleString("it-IT")}</TableCell>
+                    {(r.indications ?? []).map((v, j) => <TableCell key={j} align="right">{v.toLocaleString("it-IT")}</TableCell>)}
+                    <TableCell align="right">{r.range.toLocaleString("it-IT")}</TableCell>
+                    <TableCell align="right">{r.mpe_divisions == null ? "—" : r.mpe_divisions.toLocaleString("it-IT", { maximumFractionDigits: 1 })}</TableCell>
+                    <TableCell align="right">{n(r.standard_uncertainty ?? r.std_dev)}</TableCell>
+                    <TableCell align="center"><VerdictChip passed={r.passed} /></TableCell>
+                  </TableRow></TableBody>
+                </Table>))}
               </CardContent></Card>
             <Card sx={{ flex: 1 }}><CardHeader title="Eccentricità" />
               <CardContent>{res.eccentricity && (

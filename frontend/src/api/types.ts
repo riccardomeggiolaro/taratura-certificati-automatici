@@ -71,7 +71,8 @@ export interface PointResult {
 
 export interface CalibrationResults {
   points: PointResult[];
-  repeatability: { load: number; n: number; mean: number; std_dev: number; range: number; mpe: number | null; passed: boolean | null }[];
+  repeatability: { load: number; n: number; mean: number; std_dev: number; range: number; mpe: number | null; passed: boolean | null;
+    indications?: number[]; standard_uncertainty?: number; mpe_divisions?: number | null }[];
   eccentricity: { load: number; deviations: Record<string, number>; max_abs_deviation: number; mpe: number | null; passed: boolean | null } | null;
   linearity_max_deviation: number | null;
   uncertainty_function: { alpha: number; beta: number } | null;

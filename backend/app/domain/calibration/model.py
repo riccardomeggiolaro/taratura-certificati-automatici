@@ -91,9 +91,12 @@ class RepeatabilityResult:
     n: int
     mean: float
     std_dev: float
-    range: float
+    range: float  # prova massima − prova minima
     mpe: float | None
     passed: bool | None
+    indications: list[float] = field(default_factory=list)
+    standard_uncertainty: float = 0.0  # u(δI_rep) = s (cg-18 §7.1.1.5)
+    mpe_divisions: float | None = None  # EMP espresso in numero di divisioni e
 
 
 @dataclass

@@ -44,6 +44,8 @@ def test_repeatability_and_eccentricity():
     assert rep.std_dev == pytest.approx(0.000547722, rel=1e-5)
     assert rep.range == pytest.approx(0.001)
     assert rep.passed is True  # EMT a 15 kg = 1.5 e
+    assert rep.indications == [15.000, 15.001, 15.000, 15.001, 15.000]
+    assert rep.mpe_divisions == pytest.approx(1.5) and rep.standard_uncertainty == rep.std_dev
     ecc = eng.eccentricity(EccentricityInput(load=10, center_indication=10.000,
                                              positions={"1": 10.001, "2": 9.999, "3": 10.002, "4": 10.000}), INST)
     assert ecc.max_abs_deviation == pytest.approx(0.002)

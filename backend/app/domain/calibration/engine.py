@@ -90,7 +90,9 @@ class CalibrationEngine:
             passed = rng <= mpe
         return RepeatabilityResult(
             load=data.load, n=len(data.indications), mean=statistics.fmean(data.indications),
-            std_dev=s, range=rng, mpe=mpe, passed=passed,
+            std_dev=s, range=rng, mpe=mpe, passed=passed, indications=list(data.indications),
+            standard_uncertainty=s,
+            mpe_divisions=(mpe / instrument.verification_interval) if mpe is not None else None,
         )
 
     def eccentricity(self, data: EccentricityInput, instrument: InstrumentSpec) -> EccentricityResult:
