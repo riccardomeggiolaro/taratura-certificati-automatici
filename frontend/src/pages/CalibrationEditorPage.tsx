@@ -73,7 +73,9 @@ export default function CalibrationEditorPage() {
   const [dialog, setDialog] = useState<null | "reopen" | "issue">(null);
   const [reason, setReason] = useState("");
 
-  useEffect(() => { if (cal) setForm(fromCalibration(cal)); }, [cal]);
+  // Reinizializza il form solo quando cambia la taratura o la sua versione (non ad ogni refetch),
+  // altrimenti le masse selezionate e non ancora salvate verrebbero perse.
+  useEffect(() => { if (cal) setForm(fromCalibration(cal)); }, [cal?.id, cal?.version]);
   if (!cal || !form) return null;
 
   const editable = cal.status === "draft" || cal.status === "calculated";
@@ -170,7 +172,7 @@ export default function CalibrationEditorPage() {
               <CardContent>
                 {form.repeatability.map((r, i) => (
                   <Stack key={i} direction="row" spacing={1} sx={{ mb: 1 }} alignItems="center">
-                    <TextField label="Carico" sx={{ width: 110 }} disabled={!editable} value={r.load} onChange={(e) => setRep(i, { ...r, load: e.target.value })} />
+                    <TextField label="Carico" sx={{ width: 110, flexShrink: 0 }} disabled={!editable} value={r.load} onChange={(e) => setRep(i, { ...r, load: e.target.value })} />
                     {r.indications.map((v, j) => (
                       <TextField key={j} label={`I${j + 1}`} disabled={!editable} value={v}
                         onChange={(e) => setRep(i, { ...r, indications: r.indications.map((x, k) => (k === j ? e.target.value : x)) })} />
@@ -180,7 +182,9 @@ export default function CalibrationEditorPage() {
                 ))}
               </CardContent>
             </Card>
-            <Card sx={{ mt: 2 }}>
+          </Grid>
+          <Grid size={{ xs: 12, lg: 6 }}>
+            <Card>
               <CardHeader title="Eccentricità" subheader="Centro (C) e posizioni periferiche" />
               <CardContent>
                 {form.ecc && (
@@ -196,7 +200,7 @@ export default function CalibrationEditorPage() {
               </CardContent>
             </Card>
           </Grid>
-          <Grid size={{ xs: 12, lg: 6 }}>
+          <Grid size={12}>
             <Card>
               <CardHeader title="Errori di indicazione / linearità" subheader="Masse campione applicate e indicazione letta"
                 action={editable && <Tooltip title="Aggiungi un punto di prova"><Button size="small" startIcon={<AddIcon />} onClick={() => setForm({ ...form, indication: [...form.indication, { mass_ids: [], indication: "", zero_indication: "" }] })}>Punto</Button></Tooltip>} />
@@ -205,15 +209,19 @@ export default function CalibrationEditorPage() {
                   const selected = masses?.items.filter((m) => p.mass_ids.includes(m.id)) ?? [];
                   const nominal = +selected.reduce((s, m) => s + inUnit(m), 0).toPrecision(12);
                   return (
-                    <Stack key={i} direction="row" spacing={1} sx={{ mb: 1.5 }} alignItems="center">
-                      <Autocomplete multiple sx={{ flex: 1 }} size="small" disabled={!editable} options={massOptions}
+                    <Stack key={i} direction="row" spacing={1} sx={{ mb: 1.5 }} alignItems="flex-start">
+                      <Autocomplete multiple sx={{ flex: 1, minWidth: 320 }} size="small" disabled={!editable} options={massOptions}
                         value={selected} getOptionLabel={massLabel} isOptionEqualToValue={(a, b) => a.id === b.id}
                         disableCloseOnSelect filterSelectedOptions noOptionsText="Nessuna massa"
+                        renderTags={(value, getTagProps) => value.map((m, k) => {
+                          const { key, ...tagProps } = getTagProps({ index: k });
+                          return <Tooltip key={key} title={massLabel(m)}><Chip size="small" {...tagProps} label={`${m.code} · ${Number(m.nominal_value).toLocaleString("it-IT")} ${m.unit}`} /></Tooltip>;
+                        })}
                         onChange={(_, v) => setPt(i, { ...p, mass_ids: v.map((m) => m.id) })}
                         renderInput={(params) => <TextField {...params} placeholder={selected.length ? "Aggiungi massa…" : "Cerca massa (codice, nominale, pesiera)…"}
                           helperText={i === 0 ? "Più masse nello stesso punto: selezionale tutte in questo campo" : undefined} label={`Punto ${i + 1} — masse (Σ nominale ${nominal ? `${nominal.toLocaleString("it-IT")} ${unit}` : "—"})`} />} />
-                      <TextField label="Zero" sx={{ width: 90 }} disabled={!editable} value={p.zero_indication} onChange={(e) => setPt(i, { ...p, zero_indication: e.target.value })} />
-                      <TextField label="Indicazione" sx={{ width: 130 }} disabled={!editable} value={p.indication} onChange={(e) => setPt(i, { ...p, indication: e.target.value })} />
+                      <TextField label="Zero" sx={{ width: 100, flexShrink: 0 }} disabled={!editable} value={p.zero_indication} onChange={(e) => setPt(i, { ...p, zero_indication: e.target.value })} />
+                      <TextField label="Indicazione" sx={{ width: 140, flexShrink: 0 }} disabled={!editable} value={p.indication} onChange={(e) => setPt(i, { ...p, indication: e.target.value })} />
                       {editable && <IconButton size="small" onClick={() => setForm({ ...form, indication: form.indication.filter((_, j) => j !== i) })}><DeleteIcon fontSize="small" /></IconButton>}
                     </Stack>
                   );
