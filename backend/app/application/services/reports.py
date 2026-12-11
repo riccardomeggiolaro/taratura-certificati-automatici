@@ -37,6 +37,9 @@ def add_months(d: date, months: int) -> date:
     return date(y, m, min(d.day, calendar.monthrange(y, m)[1]))
 
 
+BUILTIN_TEMPLATE_NAME = "Certificato standard cg-18"
+
+
 class ReportService:
     def __init__(self, session: Session, settings: Settings, storage: FileStorage,
                  renderer: PdfRenderer, signer: PdfSigner | None) -> None:
@@ -53,8 +56,11 @@ class ReportService:
             .where(ReportTemplate.code == code, ReportTemplate.is_active.is_(True), ReportTemplate.deleted_at.is_(None))
             .order_by(ReportTemplate.revision.desc()).limit(1)
         )
-        if tpl is None and code == "DEFAULT":
-            tpl = ReportTemplate(code="DEFAULT", revision=1, name="Certificato standard cg-18",
+        if code == "DEFAULT" and (tpl is None or (tpl.name == BUILTIN_TEMPLATE_NAME and tpl.content_html != DEFAULT_TEMPLATE)):
+            # modello predefinito mai personalizzato: segue il file del programma. Ogni aggiornamento è una
+            # nuova revisione, così i certificati già emessi restano legati alla loro.
+            last = self.s.scalar(select(func.max(ReportTemplate.revision)).where(ReportTemplate.code == "DEFAULT")) or 0
+            tpl = ReportTemplate(code="DEFAULT", revision=last + 1, name=BUILTIN_TEMPLATE_NAME,
                                  content_html=DEFAULT_TEMPLATE, is_active=True)
             self.s.add(tpl)
             self.s.flush()
@@ -63,6 +69,8 @@ class ReportService:
         return tpl
 
     def save_template(self, code: str, name: str, content_html: str) -> ReportTemplate:
+        if code == "DEFAULT" and name == BUILTIN_TEMPLATE_NAME:
+            name = f"{name} (personalizzato)"  # altrimenti verrebbe sostituito dal modello del programma
         """Ogni salvataggio crea una nuova revisione: i rapporti emessi restano legati alla loro."""
         self.renderer.validate(content_html)
         last = self.s.scalar(select(func.max(ReportTemplate.revision)).where(ReportTemplate.code == code)) or 0

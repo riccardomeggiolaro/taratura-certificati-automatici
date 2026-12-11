@@ -276,3 +276,25 @@ def test_registry_workbook_import(client):
     assert client.get("/api/v1/instruments", headers=admin, params={"site_id": site["id"]}).json()["total"] == 3
     r = client.get("/api/v1/imports/anagrafiche/template", headers=admin)
     assert r.status_code == 200 and r.content[:2] == b"PK"
+
+
+def test_builtin_template_follows_program_file(client):
+    """Il modello predefinito salvato nel DB viene aggiornato quando cambia il file del programma."""
+    from app.application.services.reports import BUILTIN_TEMPLATE_NAME, ReportService
+    from app.infrastructure.db.models import ReportTemplate
+    from app.infrastructure.db.session import SessionLocal
+    from app.infrastructure.pdf.renderer import DEFAULT_TEMPLATE
+
+    s = SessionLocal()
+    try:
+        s.add(ReportTemplate(code="DEFAULT", revision=900, name=BUILTIN_TEMPLATE_NAME,
+                             content_html="<p>vecchio</p>", is_active=True))
+        s.flush()
+        svc = ReportService.__new__(ReportService)
+        svc.s = s
+        tpl = svc.active_template("DEFAULT")
+        assert tpl.revision == 901 and tpl.content_html == DEFAULT_TEMPLATE
+        assert svc.active_template("DEFAULT").revision == 901  # già aggiornato: nessuna nuova revisione
+    finally:
+        s.rollback()
+        s.close()
